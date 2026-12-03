@@ -13,6 +13,8 @@ if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
 	export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
 export WLR_NO_HARDWARE_CURSORS=1
+# An invisible pointer: a console is driven by controller and keyboard.
+export XCURSOR_PATH=/usr/share/console-os/cursors
 export GDK_BACKEND=wayland
 
 # A launcher that dies this soon after starting is taken as a rendering

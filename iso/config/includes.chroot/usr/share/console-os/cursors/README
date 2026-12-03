@@ -1,0 +1,2 @@
+An invisible (1x1, fully transparent) cursor theme, so that the kiosk
+compositor draws no mouse pointer. console-session points XCURSOR_PATH here.
