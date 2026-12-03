@@ -1,6 +1,15 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
-import { getGames, getSystemInfo, getVulkanInfo, type Game } from "./backend/api";
-import type { HomeFunction } from "./screens/homeModel";
+import {
+  getGames,
+  getSystemInfo,
+  getUsbDrives,
+  getVulkanInfo,
+  onUsbDrives,
+  type Drive,
+  type Game,
+} from "./backend/api";
+import { FUNCTIONS, type HomeFunction } from "./screens/homeModel";
 import { HomeScreen } from "./screens/HomeScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { PowerMenu } from "./screens/PowerMenu";
@@ -8,11 +17,20 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { Background } from "./ui/Background";
 import { StatusBar } from "./ui/StatusBar";
 
+/** Browser preview only: `?screen=library` starts on that screen. */
+function previewScreen(): HomeFunction | null {
+  if (isTauri()) return null;
+  const screen = new URLSearchParams(window.location.search).get("screen");
+  return FUNCTIONS.find((name) => name === screen) ?? null;
+}
+
 export function App() {
-  const [open, setOpen] = useState<HomeFunction | null>(null);
+  const [open, setOpen] = useState<HomeFunction | null>(previewScreen);
   const [still, setStill] = useState(false);
   const [games, setGames] = useState<Game[]>([]);
   const [gpuWarning, setGpuWarning] = useState<string | null>(null);
+  const [drives, setDrives] = useState<Drive[]>([]);
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const close = () => setOpen(null);
   const homeVisible = open === null || open === "power";
 
@@ -24,6 +42,26 @@ export function App() {
   useEffect(() => {
     if (homeVisible) refreshGames();
   }, [homeVisible, refreshGames]);
+
+  useEffect(() => {
+    getUsbDrives().then(setDrives, (error) => console.warn("USB drives unavailable", error));
+    return onUsbDrives(setDrives);
+  }, []);
+
+  const importable = drives.reduce((sum, drive) => sum + drive.games.filter((game) => !game.installed).length, 0);
+  const usbHint = importable
+    ? `USB drive: ${importable === 1 ? "1 game" : `${importable} games`} to import. Open the Library.`
+    : null;
+
+  const imported = useCallback(
+    (gameId: string) => {
+      setFocusRequest({ id: gameId });
+      refreshGames();
+    },
+    [refreshGames],
+  );
+
+  const launch = (game: Game) => console.info("launch", game.id);
 
   useEffect(() => {
     // Without GPU rendering a moving background costs too much CPU.
@@ -41,9 +79,18 @@ export function App() {
     <>
       <Background still={still} />
       {/* Stays mounted so that the focus position survives other screens. */}
-      <HomeScreen games={games} active={homeVisible} onOpen={setOpen} warning={gpuWarning} />
+      <HomeScreen
+        games={games}
+        active={homeVisible}
+        onOpen={setOpen}
+        warning={gpuWarning}
+        hint={usbHint}
+        focusRequest={focusRequest}
+      />
       {open === "settings" && <SettingsScreen onClose={close} />}
-      {open === "library" && <LibraryScreen games={games} onClose={close} />}
+      {open === "library" && (
+        <LibraryScreen games={games} drives={drives} onClose={close} onLaunch={launch} onImported={imported} />
+      )}
       <StatusBar />
       {open === "power" && <PowerMenu onClose={close} />}
     </>

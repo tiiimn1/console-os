@@ -1,0 +1,73 @@
+.dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 10, 14, 0.86);
+  animation: dialog-fade var(--t-screen) var(--ease);
+}
+
+.dialog__panel {
+  width: 52rem;
+  padding: 2.5rem 3rem;
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--slate);
+  animation: screen-in var(--t-screen) var(--ease);
+}
+
+.dialog__panel--danger {
+  border-color: var(--danger);
+}
+
+.dialog h1 {
+  margin-bottom: 1.25rem;
+  font-size: 2.25rem;
+  font-weight: 600;
+}
+
+.dialog p {
+  margin-bottom: 1rem;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1.4;
+}
+
+.dialog p strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dialog pre {
+  max-height: 22rem;
+  overflow: hidden;
+  padding: 1rem 1.25rem;
+  border-radius: 0.6rem;
+  background: var(--ink);
+  color: var(--muted);
+  font: 1rem/1.45 "DejaVu Sans Mono", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  height: 0.9rem;
+  margin: 1.5rem 0 1rem;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: var(--surface-raised);
+}
+
+.progress__fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 150ms linear;
+}
+
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}

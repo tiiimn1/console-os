@@ -23,9 +23,13 @@ interface Props {
   onOpen: (target: HomeFunction) => void;
   /** Shown at the top, e.g. when games cannot run on this GPU. */
   warning?: string | null;
+  /** A line at the bottom while nothing else is said there. */
+  hint?: string | null;
+  /** Move the focus to this game once it is in `games` (a new object each time). */
+  focusRequest?: { id: string } | null;
 }
 
-export function HomeScreen({ games, active, onOpen, warning }: Props) {
+export function HomeScreen({ games, active, onOpen, warning, hint, focusRequest }: Props) {
   const tiles = games.length ? games : [emptyTile];
   const [focus, setFocus] = useState(initialFocus);
   const [notice, setNotice] = useState("");
@@ -34,6 +38,9 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
 
   // Keep the focus on the same game when the list changes (rescans, imports).
   const focusedId = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusRequest) focusedId.current = focusRequest.id;
+  }, [focusRequest]);
   useEffect(() => {
     const current = focusRef.current;
     const wanted = focusedId.current;
@@ -44,7 +51,7 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
     const next = { ...current, game: index };
     focusRef.current = next;
     setFocus(next);
-  }, [games]);
+  }, [games, focusRequest]);
 
   useEffect(() => {
     if (!notice) return;
@@ -58,7 +65,7 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
       playSound("confirm");
       if (current.zone === "functions") onOpen(FUNCTIONS[current.func]);
       else if (games.length) setNotice("Starting games arrives with the emulator integration.");
-      else setNotice("Copy extracted game folders to /home/player/games.");
+      else onOpen("library");
       return;
     }
     const next = moveFocus(current, action, tiles.length);
@@ -110,12 +117,12 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
         </ul>
         <div className="games__caption" key={selected.id}>
           <h1>{selected.title}</h1>
-          {!games.length && <p>Copy extracted game folders to /home/player/games</p>}
+          {!games.length && <p>Import games from a USB drive in the Library, or copy game folders to /home/player/games</p>}
         </div>
       </section>
 
-      <p className="notice" role="status">
-        {notice}
+      <p className={notice ? "notice" : "notice notice--hint"} role="status">
+        {notice || hint}
       </p>
       <HintBar hints={[{ key: "Enter", button: "south", label: "Select" }]} />
     </main>

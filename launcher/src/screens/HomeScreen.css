@@ -193,3 +193,7 @@
     opacity: 0;
   }
 }
+
+.notice--hint {
+  color: var(--muted);
+}

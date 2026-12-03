@@ -3,7 +3,8 @@
  * there is no backend, so each call has a harmless stand-in.
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { demoGames } from "./demo";
+import { listen } from "@tauri-apps/api/event";
+import { cancelSimulatedImport, demoDrives, demoGames, simulateImport } from "./demo";
 
 export interface Game {
   /** The folder name under ~/games. */
@@ -89,4 +90,87 @@ export async function getStatus(): Promise<Status> {
 export async function runPowerAction(action: PowerAction): Promise<void> {
   if (isTauri()) return invoke("power", { action });
   throw new Error(`Browser preview: "${action}" only works on the console.`);
+}
+
+/** Call `handler` for each backend event of this name; returns the unsubscribe. */
+function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  if (!isTauri()) return () => {};
+  const unlisten = listen<T>(event, ({ payload }) => handler(payload));
+  return () => void unlisten.then((stop) => stop());
+}
+
+export interface UsbGame {
+  /** Path of the folder on the drive. */
+  path: string;
+  /** Folder name in the library after the import. */
+  folder: string;
+  title: string;
+  titleId?: string | null;
+  installed: boolean;
+}
+
+export interface Drive {
+  name: string;
+  label: string;
+  mountPoint: string;
+  games: UsbGame[];
+}
+
+export async function getUsbDrives(): Promise<Drive[]> {
+  if (isTauri()) return invoke<Drive[]>("usb_drives");
+  return new URLSearchParams(window.location.search).has("usb") ? demoDrives : [];
+}
+
+export function onUsbDrives(handler: (drives: Drive[]) => void): () => void {
+  return subscribe("usb-drives", handler);
+}
+
+export interface ImportProgress {
+  title: string;
+  copied: number;
+  total: number;
+}
+
+export interface ImportFinished {
+  title: string;
+  gameId: string | null;
+  cancelled: boolean;
+  error: string | null;
+}
+
+export interface ImportCallbacks {
+  onProgress: (progress: ImportProgress) => void;
+  onFinished: (result: ImportFinished) => void;
+}
+
+/** Start copying a game from a USB drive; progress arrives through the callbacks. */
+export async function importGame(game: UsbGame, callbacks: ImportCallbacks): Promise<() => void> {
+  if (!isTauri()) return simulateImport(game, callbacks);
+  const stopProgress = subscribe("import-progress", callbacks.onProgress);
+  const stopFinished = subscribe<ImportFinished>("import-finished", (result) => {
+    stop();
+    callbacks.onFinished(result);
+  });
+  const stop = () => {
+    stopProgress();
+    stopFinished();
+  };
+  try {
+    await invoke("import_game", { path: game.path, folder: game.folder, title: game.title });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return stop;
+}
+
+export async function cancelImport(): Promise<void> {
+  if (isTauri()) return invoke("cancel_import");
+  cancelSimulatedImport();
+}
+
+export function formatSize(bytes: number): string {
+  const gib = 1024 ** 3;
+  if (bytes >= gib) return `${(bytes / gib).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 }

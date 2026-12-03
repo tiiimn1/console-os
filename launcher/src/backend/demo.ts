@@ -1,5 +1,5 @@
 /** Invented titles with generated art, for judging the layout. */
-import type { Game } from "./api";
+import type { Drive, Game, ImportCallbacks, UsbGame } from "./api";
 
 function art(from: string, to: string, shape: string): string {
   const svg =
@@ -27,3 +27,43 @@ export const demoGames: Game[] = [
   ...games.map((game, index) => (index < 3 ? { ...game, background: game.icon } : game)),
   { id: "plain", title: "A Game Without Art" },
 ];
+
+/** `?usb`: a drive with two games, one of them in the library already. */
+export const demoDrives: Drive[] = [
+  {
+    name: "sdb1",
+    label: "GAMES",
+    mountPoint: "/media/usb/sdb1",
+    games: [
+      { path: "/media/usb/sdb1/Lantern Run", folder: "Lantern Run", title: "Lantern Run", installed: false },
+      { path: "/media/usb/sdb1/Hollow Orbit", folder: "orbit", title: "Hollow Orbit", installed: true },
+    ],
+  },
+];
+
+let cancelled = false;
+
+export function cancelSimulatedImport(): void {
+  cancelled = true;
+}
+
+/** A pretend import that takes a few seconds and can be cancelled. */
+export function simulateImport(game: UsbGame, { onProgress, onFinished }: ImportCallbacks): () => void {
+  const total = 4.2 * 1024 ** 3;
+  let copied = 0;
+  cancelled = false;
+  const timer = setInterval(() => {
+    if (cancelled) {
+      clearInterval(timer);
+      onFinished({ title: game.title, gameId: null, cancelled: true, error: null });
+      return;
+    }
+    copied = Math.min(total, copied + total / 30);
+    onProgress({ title: game.title, copied, total });
+    if (copied >= total) {
+      clearInterval(timer);
+      onFinished({ title: game.title, gameId: game.folder, cancelled: false, error: null });
+    }
+  }, 150);
+  return () => clearInterval(timer);
+}

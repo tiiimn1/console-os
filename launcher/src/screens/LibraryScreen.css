@@ -1,31 +1,107 @@
-.library__text {
+.library__body {
   position: absolute;
-  top: 9rem;
-  left: 8rem;
-  color: var(--muted);
+  top: 8.5rem;
+  left: 0;
+  right: 0;
+  bottom: 6rem;
+  padding: 1.5rem 8rem;
+  overflow: hidden;
 }
 
+.library__section {
+  margin-bottom: 2.75rem;
+}
+
+.library__section h2 {
+  margin-bottom: 1.25rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.library__section h2 span {
+  margin-left: 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.library__row,
 .library__grid {
-  position: absolute;
-  top: 13rem;
-  left: 8rem;
   display: grid;
-  grid-template-columns: repeat(7, 13rem);
-  gap: 2rem;
+  grid-template-columns: repeat(6, 13rem);
+  gap: 2.25rem 2.5rem;
+}
+
+/* The USB row scrolls sideways instead of wrapping. */
+.library__row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 13rem;
+}
+
+.library__item {
+  scroll-margin: 2rem;
 }
 
 .library__tile {
-  overflow: hidden;
+  position: relative;
   width: 13rem;
   height: 13rem;
+  overflow: hidden;
   border-radius: 0.75rem;
+  background: var(--surface);
+  opacity: 0.8;
+  transition:
+    transform var(--t-focus) var(--ease),
+    opacity var(--t-focus) var(--ease),
+    box-shadow var(--t-focus) var(--ease);
 }
 
-.library__grid span {
+.library__tile .game-tile--generated span {
+  font-size: 1.3rem;
+}
+
+.library__item--focused .library__tile {
+  opacity: 1;
+  transform: scale(1.06);
+  box-shadow:
+    0 0 0 0.2rem var(--accent),
+    0 0 2.25rem var(--accent-glow);
+}
+
+.library__name {
   display: block;
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+
+.library__item--focused .library__name {
+  color: var(--text);
+}
+
+.library__badge {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.library__badge--done {
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.library__empty {
+  max-width: 60rem;
+  color: var(--muted);
+  font-size: 1.35rem;
+  line-height: 1.45;
 }
