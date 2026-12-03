@@ -1,5 +1,6 @@
 mod input;
 mod power;
+mod sfo;
 mod system;
 mod vulkan;
 

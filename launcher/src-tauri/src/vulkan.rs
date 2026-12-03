@@ -70,14 +70,20 @@ pub fn parse_summary(text: &str) -> Vec<Device> {
         // "GPU0:", "GPU1:" start a device.
         if trimmed.starts_with("GPU")
             && trimmed.ends_with(':')
-            && trimmed[3..trimmed.len() - 1].chars().all(|c| c.is_ascii_digit())
+            && trimmed[3..trimmed.len() - 1]
+                .chars()
+                .all(|c| c.is_ascii_digit())
         {
             devices.extend(current.take());
             current = Some(Device::default());
             continue;
         }
-        let Some(device) = current.as_mut() else { continue };
-        let Some((key, value)) = trimmed.split_once('=') else { continue };
+        let Some(device) = current.as_mut() else {
+            continue;
+        };
+        let Some((key, value)) = trimmed.split_once('=') else {
+            continue;
+        };
         let value = value.trim().to_string();
         match key.trim() {
             "deviceName" => device.name = value,
@@ -146,7 +152,9 @@ fn run_vulkaninfo() -> Result<String, String> {
         thread::sleep(Duration::from_millis(50));
     }
     // vulkaninfo exits non-zero when it finds no device; the output decides.
-    reader.join().map_err(|_| "vulkaninfo output unreadable".to_string())
+    reader
+        .join()
+        .map_err(|_| "vulkaninfo output unreadable".to_string())
 }
 
 /// Probed once per launcher start: GPUs do not come and go.
