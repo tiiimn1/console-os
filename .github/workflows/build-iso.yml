@@ -1,0 +1,116 @@
+name: build-iso
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ISO
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ISO in a Debian trixie container
+        run: |
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            debian:trixie scripts/build-iso.sh
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-os-iso
+          path: |
+            out/console-os-amd64.iso
+            out/console-os-amd64.iso.sha256
+          retention-days: 5
+          compression-level: 0
+
+  smoke-test:
+    name: QEMU smoke test (${{ matrix.mode }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [bios, uefi, uefi-secureboot]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and OVMF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          ls -l /usr/share/OVMF/
+
+      - name: Enable KVM if the runner offers it
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "No /dev/kvm: falling back to TCG emulation (slow)"
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-os-iso
+          path: out
+
+      - name: Verify ISO checksum
+        working-directory: out
+        run: sha256sum -c console-os-amd64.iso.sha256
+
+      - name: Boot ISO and wait for the UI
+        run: |
+          python3 scripts/qemu_smoke.py \
+            --iso out/console-os-amd64.iso \
+            --mode "${{ matrix.mode }}" \
+            --out smoke \
+            --timeout 2400
+
+      - name: Upload screenshot and serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.mode }}
+          path: smoke/
+          retention-days: 14
+
+  release:
+    name: Attach ISO to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-os-iso
+          path: out
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "Automated build of $TAG."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            out/console-os-amd64.iso out/console-os-amd64.iso.sha256

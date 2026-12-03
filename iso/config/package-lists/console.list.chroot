@@ -1,0 +1,19 @@
+# Base system
+dbus
+dbus-user-session
+libpam-systemd
+sudo
+udev
+kbd
+
+# Wayland kiosk session
+cage
+cog
+
+# Mesa (software rendering fallback for VMs; real GPU drivers come in milestone 4)
+libegl-mesa0
+libgl1-mesa-dri
+libgles2
+
+# Fonts for the UI
+fonts-dejavu-core

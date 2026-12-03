@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+# No `| tee build.log` here: a pipe would hide lb's exit status from `set -e`.
+lb build noauto "${@}"

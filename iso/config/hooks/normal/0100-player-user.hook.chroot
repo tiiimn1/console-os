@@ -1,0 +1,29 @@
+#!/bin/sh
+# Create the autologin user "player".
+# - No password is set for player or root: both accounts are locked, so nobody
+#   can log in with a password (not on a tty, not over the network).
+# - player gets passwordless sudo via /etc/sudoers.d/player (see README).
+set -e
+
+if ! id player >/dev/null 2>&1; then
+	useradd --create-home --shell /bin/bash --comment "Console player" player
+fi
+
+# Add to the device groups that exist in this image.
+for group in video render input audio plugdev; do
+	if getent group "$group" >/dev/null; then
+		usermod -aG "$group" player
+	fi
+done
+
+passwd --lock player
+passwd --lock root
+
+install -o player -g player -m 0644 /usr/share/console-os/bash_profile /home/player/.bash_profile
+
+# sudo refuses drop-ins that are not owned by root or are group/world writable.
+chown root:root /etc/sudoers.d/player
+chmod 0440 /etc/sudoers.d/player
+visudo -c -f /etc/sudoers.d/player
+
+chmod 0755 /usr/local/bin/console-session

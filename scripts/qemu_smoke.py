@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Boot the ISO in QEMU and wait until the kiosk UI is on screen.
+
+Takes screenshots through QMP `screendump` and passes as soon as the screen
+shows the UI: most of the screen in the page background colour plus some
+bright text pixels. Writes the final screenshot as PNG and the serial log
+into --out.
+
+Usage:
+  scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke/
+
+Modes: bios, uefi, uefi-secureboot. Uses KVM when /dev/kvm is usable,
+otherwise plain TCG emulation (slow, give it a long --timeout).
+
+Only uses the Python standard library.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+# Must match the background of iso/config/includes.chroot/usr/share/console-os/
+# placeholder/index.html (and later the launcher's background base colour).
+UI_BG = (11, 31, 51)
+BG_TOLERANCE = 12
+MIN_BG_RATIO = 0.50      # at least half the screen is background
+MIN_TEXT_RATIO = 0.0005  # some bright text is visible...
+MAX_TEXT_RATIO = 0.20    # ...but the screen is not mostly white
+
+OVMF_CANDIDATES = {
+    "uefi": (
+        ["/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd"],
+        ["/usr/share/OVMF/OVMF_VARS_4M.fd", "/usr/share/OVMF/OVMF_VARS.fd"],
+    ),
+    # Secure Boot firmware with Microsoft keys enrolled (Debian's shim is
+    # signed by the Microsoft UEFI CA).
+    "uefi-secureboot": (
+        ["/usr/share/OVMF/OVMF_CODE_4M.secboot.fd", "/usr/share/OVMF/OVMF_CODE_4M.ms.fd"],
+        ["/usr/share/OVMF/OVMF_VARS_4M.ms.fd"],
+    ),
+}
+
+
+def first_existing(paths):
+    for path in paths:
+        if os.path.exists(path):
+            return path
+    sys.exit(f"none of these firmware files exist: {paths}")
+
+
+def kvm_usable():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
+def qemu_command(args, qmp_path, serial_path, workdir):
+    kvm = kvm_usable()
+    machine = "q35,smm=on" if args.mode == "uefi-secureboot" else "q35"
+    cmd = [
+        "qemu-system-x86_64",
+        "-name", f"console-os-smoke-{args.mode}",
+        "-machine", machine,
+        "-accel", "kvm" if kvm else "tcg",
+        "-cpu", "host" if kvm else "max",
+        "-m", str(args.memory),
+        "-smp", "2",
+        "-cdrom", args.iso,
+        "-boot", "d",
+        "-vga", "std",
+        "-display", "none",
+        "-nic", "user,model=e1000",
+        "-serial", f"file:{serial_path}",
+        "-qmp", f"unix:{qmp_path},server=on,wait=off",
+        "-no-reboot",
+    ]
+    if args.mode in OVMF_CANDIDATES:
+        code_candidates, vars_candidates = OVMF_CANDIDATES[args.mode]
+        code = first_existing(code_candidates)
+        vars_template = first_existing(vars_candidates)
+        vars_copy = os.path.join(workdir, "ovmf_vars.fd")
+        shutil.copyfile(vars_template, vars_copy)
+        if args.mode == "uefi-secureboot":
+            cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+        cmd += [
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={vars_copy}",
+        ]
+    print(f"accel: {'kvm' if kvm else 'tcg'}", flush=True)
+    return cmd
+
+
+class QMP:
+    def __init__(self, path, timeout=30):
+        deadline = time.time() + timeout
+        while True:
+            try:
+                self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.sock.connect(path)
+                break
+            except OSError:
+                self.sock.close()
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.5)
+        self.file = self.sock.makefile("rw", encoding="utf-8")
+        self._read_reply(greeting=True)
+        self.execute("qmp_capabilities")
+
+    def _read_reply(self, greeting=False):
+        while True:
+            line = self.file.readline()
+            if not line:
+                raise ConnectionError("QMP connection closed")
+            msg = json.loads(line)
+            if greeting and "QMP" in msg:
+                return msg
+            if "return" in msg:
+                return msg["return"]
+            if "error" in msg:
+                raise RuntimeError(f"QMP error: {msg['error']}")
+            # Asynchronous events are ignored.
+
+    def execute(self, command, **arguments):
+        msg = {"execute": command}
+        if arguments:
+            msg["arguments"] = arguments
+        self.file.write(json.dumps(msg) + "\n")
+        self.file.flush()
+        return self._read_reply()
+
+
+def read_ppm(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    # Header: "P6" <ws> width <ws> height <ws> maxval <single ws> pixels
+    fields = []
+    pos = 0
+    while len(fields) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        start = pos
+        while not data[pos:pos + 1].isspace():
+            pos += 1
+        fields.append(data[start:pos])
+    pos += 1
+    if fields[0] != b"P6" or fields[3] != b"255":
+        raise ValueError(f"unexpected PPM header {fields}")
+    return int(fields[1]), int(fields[2]), data[pos:]
+
+
+def analyse(ppm_path):
+    width, height, pixels = read_ppm(ppm_path)
+    bg = text = total = 0
+    step = 7  # sample every 7th pixel, plenty for a ratio
+    for i in range(0, width * height, step):
+        r, g, b = pixels[3 * i], pixels[3 * i + 1], pixels[3 * i + 2]
+        total += 1
+        if (abs(r - UI_BG[0]) <= BG_TOLERANCE and abs(g - UI_BG[1]) <= BG_TOLERANCE
+                and abs(b - UI_BG[2]) <= BG_TOLERANCE):
+            bg += 1
+        elif r > 180 and g > 180 and b > 180:
+            text += 1
+    return width, height, bg / total, text / total
+
+
+def ui_visible(bg_ratio, text_ratio):
+    return bg_ratio >= MIN_BG_RATIO and MIN_TEXT_RATIO <= text_ratio <= MAX_TEXT_RATIO
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--iso", required=True)
+    parser.add_argument("--mode", required=True, choices=["bios", "uefi", "uefi-secureboot"])
+    parser.add_argument("--out", required=True, help="directory for screenshot and logs")
+    parser.add_argument("--timeout", type=int, default=1800, help="seconds to wait for the UI")
+    parser.add_argument("--interval", type=int, default=10, help="seconds between screenshots")
+    parser.add_argument("--memory", type=int, default=4096, help="guest RAM in MiB")
+    args = parser.parse_args()
+
+    os.makedirs(args.out, exist_ok=True)
+    out = os.path.abspath(args.out)
+    qmp_path = os.path.join(out, "qmp.sock")
+    serial_path = os.path.join(out, f"serial-{args.mode}.log")
+    ppm_path = os.path.join(out, "current.ppm")
+    png_path = os.path.join(out, f"screenshot-{args.mode}.png")
+    if os.path.exists(qmp_path):
+        os.unlink(qmp_path)
+
+    cmd = qemu_command(args, qmp_path, serial_path, out)
+    print("starting:", " ".join(cmd), flush=True)
+    qemu = subprocess.Popen(cmd)
+    passed = False
+    try:
+        qmp = QMP(qmp_path)
+        start = time.time()
+        while time.time() - start < args.timeout:
+            time.sleep(args.interval)
+            if qemu.poll() is not None:
+                print(f"QEMU exited early with code {qemu.returncode}", flush=True)
+                break
+            qmp.execute("screendump", filename=ppm_path)
+            width, height, bg_ratio, text_ratio = analyse(ppm_path)
+            elapsed = int(time.time() - start)
+            print(f"[{elapsed:5d}s] {width}x{height} bg={bg_ratio:.3f} text={text_ratio:.4f}",
+                  flush=True)
+            # Keep a PNG of the latest frame so a failed run still shows something.
+            qmp.execute("screendump", filename=png_path, format="png")
+            if ui_visible(bg_ratio, text_ratio):
+                passed = True
+                print(f"UI visible after {elapsed}s", flush=True)
+                break
+        if qemu.poll() is None:
+            try:
+                qmp.execute("quit")
+            except (ConnectionError, RuntimeError, OSError):
+                pass
+    finally:
+        try:
+            qemu.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            qemu.kill()
+        if os.path.exists(ppm_path):
+            os.unlink(ppm_path)
+        if os.path.exists(qmp_path):
+            os.unlink(qmp_path)
+
+    print(f"screenshot: {png_path}")
+    print(f"serial log: {serial_path}")
+    if not passed:
+        print("FAIL: the UI did not appear before the timeout", file=sys.stderr)
+        sys.exit(1)
+    print("PASS")
+
+
+if __name__ == "__main__":
+    main()

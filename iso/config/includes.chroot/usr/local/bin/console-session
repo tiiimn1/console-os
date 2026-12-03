@@ -1,0 +1,19 @@
+#!/bin/sh
+# Starts the fullscreen kiosk session: cage (Wayland kiosk compositor)
+# running the UI. Milestone 1 shows a static placeholder page in cog;
+# the Tauri launcher replaces it in milestone 2.
+#
+# Output goes to the journal: journalctl -t console-session
+
+# Without a GPU render node (e.g. QEMU with -vga std) wlroots' GL renderer
+# cannot start, so fall back to the CPU renderer.
+if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+	export WLR_RENDERER=pixman
+fi
+export WLR_NO_HARDWARE_CURSORS=1
+
+# cage options: -d no client decorations, -s allow VT switching (Ctrl+Alt+Fn).
+exec systemd-cat --identifier=console-session -- \
+	cage -d -s -- \
+	cog --platform=wl --bg-color=#0b1f33 \
+	file:///usr/share/console-os/placeholder/index.html

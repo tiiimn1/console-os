@@ -1,0 +1,6 @@
+# Replaces live-build's generated live package list on purpose:
+# we use live-boot but NOT live-config. live-config's user-setup creates a
+# "user" account with the well-known password "live"; we create the "player"
+# account ourselves (see config/hooks/normal/0100-player-user.hook.chroot).
+live-boot
+systemd-sysv

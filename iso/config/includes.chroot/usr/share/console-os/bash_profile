@@ -1,0 +1,8 @@
+# ~/.bash_profile for the "player" account.
+# On tty1 (autologin) hand the session over to the kiosk compositor.
+# If the session exits, the shell exits too and getty logs in again.
+if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+	exec /usr/local/bin/console-session
+fi
+
+[ -f ~/.bashrc ] && . ~/.bashrc

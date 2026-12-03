@@ -1,0 +1,3 @@
+# The live system has no passwords at all (player and root are locked), so
+# sudo is passwordless for player. See README.md, "Accounts and sudo".
+player ALL=(ALL:ALL) NOPASSWD: ALL
