@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { playSound } from "../audio/sfx";
-import { getSystemInfo, type SystemInfo } from "../backend/api";
+import { getSystemInfo, getVulkanInfo, type SystemInfo, type VulkanInfo } from "../backend/api";
 import { useActions } from "../input/InputProvider";
 import { HintBar } from "../ui/HintBar";
 import { Icon, type IconName } from "../ui/Icon";
@@ -21,12 +21,32 @@ const sections: Section[] = [
   { id: "system", title: "System info", icon: "info", text: "" },
 ];
 
+const deviceKinds: Record<string, string> = {
+  discrete: "dedicated GPU",
+  integrated: "integrated GPU",
+  virtual: "virtual GPU",
+  cpu: "software, CPU",
+};
+
+function gpuRows(vulkan: VulkanInfo | null): [string, string][] {
+  if (!vulkan) return [["GPU", "Checking ..."]];
+  const device = vulkan.device;
+  if (!device) return [["GPU", "No Vulkan driver found"]];
+  return [
+    ["GPU", `${device.name} (${deviceKinds[device.kind] ?? "other"})`],
+    ["Driver", device.driverInfo && device.driverInfo !== device.driver ? `${device.driver}, ${device.driverInfo}` : device.driver],
+    ["Vulkan", vulkan.ready ? device.apiVersion : `${device.apiVersion}, games need a GPU with 1.3`],
+  ];
+}
+
 function SystemInfoPane() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [vulkan, setVulkan] = useState<VulkanInfo | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     getSystemInfo().then(setInfo, (reason) => setError(String(reason)));
+    getVulkanInfo().then(setVulkan, (reason) => console.warn("vulkan info unavailable", reason));
   }, []);
 
   if (error) return <p>{error}</p>;
@@ -39,7 +59,8 @@ function SystemInfoPane() {
     ["Hostname", info.hostname],
     ["Processor", info.cpu],
     ["Memory", info.memory],
-    ["Graphics", info.gpuRendering ? "GPU rendering" : "Software rendering"],
+    ["Launcher rendering", info.gpuRendering ? "GPU" : "Software"],
+    ...gpuRows(vulkan),
   ];
   return (
     <dl className="facts">

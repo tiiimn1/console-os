@@ -20,9 +20,11 @@ interface Props {
   games: Game[];
   active: boolean;
   onOpen: (target: HomeFunction) => void;
+  /** Shown at the top, e.g. when games cannot run on this GPU. */
+  warning?: string | null;
 }
 
-export function HomeScreen({ games, active, onOpen }: Props) {
+export function HomeScreen({ games, active, onOpen, warning }: Props) {
   const tiles = games.length ? games : [emptyTile];
   const [focus, setFocus] = useState(initialFocus);
   const [notice, setNotice] = useState("");
@@ -57,6 +59,12 @@ export function HomeScreen({ games, active, onOpen }: Props) {
 
   return (
     <main className={active ? "screen home" : "screen home screen--hidden"}>
+      {warning && (
+        <p className="home__warning" role="alert">
+          <Icon name="warning" />
+          {warning}
+        </p>
+      )}
       <nav className="functions">
         {FUNCTIONS.map((name, index) => {
           const focused = !inGames && focus.func === index;

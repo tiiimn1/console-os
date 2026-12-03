@@ -24,5 +24,8 @@ libegl-mesa0
 libgl1-mesa-dri
 libgles2
 
+# Vulkan device information for the launcher's System info page
+vulkan-tools
+
 # Fonts for the UI
 fonts-dejavu-core

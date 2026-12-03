@@ -1,6 +1,7 @@
 mod input;
 mod power;
 mod system;
+mod vulkan;
 
 pub fn run() {
     tauri::Builder::default()
@@ -12,7 +13,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             power::power,
             system::system_info,
-            system::status
+            system::status,
+            vulkan::vulkan_info
         ])
         .run(tauri::generate_context!())
         .expect("failed to start the launcher");

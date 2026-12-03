@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getGames, getSystemInfo } from "./backend/api";
+import { getGames, getSystemInfo, getVulkanInfo } from "./backend/api";
 import type { HomeFunction } from "./screens/homeModel";
 import { HomeScreen } from "./screens/HomeScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
@@ -12,6 +12,7 @@ export function App() {
   const [open, setOpen] = useState<HomeFunction | null>(null);
   const [still, setStill] = useState(false);
   const [games] = useState(getGames);
+  const [gpuWarning, setGpuWarning] = useState<string | null>(null);
   const close = () => setOpen(null);
   const homeVisible = open === null || open === "power";
 
@@ -21,13 +22,17 @@ export function App() {
       (info) => setStill(!info.gpuRendering),
       (error) => console.warn("system info unavailable", error),
     );
+    getVulkanInfo().then(
+      (info) => setGpuWarning(info.problem),
+      (error) => console.warn("vulkan info unavailable", error),
+    );
   }, []);
 
   return (
     <>
       <Background still={still} />
       {/* Stays mounted so that the focus position survives other screens. */}
-      <HomeScreen games={games} active={homeVisible} onOpen={setOpen} />
+      <HomeScreen games={games} active={homeVisible} onOpen={setOpen} warning={gpuWarning} />
       {open === "settings" && <SettingsScreen onClose={close} />}
       {open === "library" && <LibraryScreen games={games} onClose={close} />}
       <StatusBar />
