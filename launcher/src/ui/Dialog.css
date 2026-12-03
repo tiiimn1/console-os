@@ -39,8 +39,10 @@
   font-weight: 600;
 }
 
-.dialog pre {
+.dialog pre,
+.dialog__log {
   max-height: 22rem;
+  margin-bottom: 1rem;
   overflow: hidden;
   padding: 1rem 1.25rem;
   border-radius: 0.6rem;
@@ -70,4 +72,15 @@
   from {
     opacity: 0;
   }
+}
+
+.dialog__log {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.dialog__critical {
+  border-left: 0.25rem solid var(--danger);
+  color: var(--text) !important;
 }

@@ -208,7 +208,8 @@ pub fn describe_status(status: ExitStatus) -> (bool, String) {
         libc::SIGFPE => " (SIGFPE)",
         libc::SIGKILL => " (SIGKILL)",
         libc::SIGTERM => " (SIGTERM)",
-        libc::SIGTRAP => " (SIGTRAP)",
+        // shadPS4's assertions end in a breakpoint instruction.
+        libc::SIGTRAP => " (SIGTRAP: an internal check of the emulator failed)",
         _ => "",
     };
     (true, format!("signal {signal}{name}"))

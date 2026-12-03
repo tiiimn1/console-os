@@ -40,6 +40,12 @@ export function App() {
   /** Title of the running game. */
   const [playing, setPlaying] = useState<string | null>(null);
   const [gameExit, setGameExit] = useState<GameExit | null>(null);
+  // Browser preview only: `?gameexit` starts with a simulated crash report.
+  useEffect(() => {
+    if (!isTauri() && new URLSearchParams(window.location.search).has("gameexit")) {
+      void launchGame({ id: "preview", title: "Preview Game" }, setGameExit);
+    }
+  }, []);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const close = () => setOpen(null);
   const homeVisible = open === null || open === "power";
