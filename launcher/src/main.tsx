@@ -7,6 +7,9 @@ import "./screens/screen.css";
 import { App } from "./App";
 import { InputProvider } from "./input/InputProvider";
 
+// A console has no context menu.
+window.addEventListener("contextmenu", (event) => event.preventDefault());
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <InputProvider>

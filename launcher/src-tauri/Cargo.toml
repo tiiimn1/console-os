@@ -1,0 +1,25 @@
+[package]
+name = "console-launcher"
+version = "0.2.0"
+description = "Controller-driven launcher for the console ISO"
+license = "GPL-2.0-or-later"
+edition = "2021"
+publish = false
+
+[lib]
+name = "console_launcher_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gilrs = "0.11"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

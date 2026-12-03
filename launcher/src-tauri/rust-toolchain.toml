@@ -1,0 +1,5 @@
+# rustup downloads this version on first use. Bump it deliberately.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

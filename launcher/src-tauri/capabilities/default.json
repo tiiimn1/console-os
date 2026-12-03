@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The launcher window may call the app commands and listen for events.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
