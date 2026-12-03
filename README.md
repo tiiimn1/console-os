@@ -13,7 +13,7 @@ milestone 3.
 ## Download
 
 The `build-iso` workflow runs for `v*` tags and when started by hand
-(`gh workflow run build-iso.yml`). The ISO is a workflow
+(release builds only; local verification uses the scripts below). The ISO is a workflow
 artifact (`console-os-iso`, kept 5 days); tagged versions (`v*`) attach it to
 a GitHub release. Write it to a USB stick with any raw image writer, e.g.:
 

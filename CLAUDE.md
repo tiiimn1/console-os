@@ -35,8 +35,11 @@ games through the open-source shadPS4 emulator.
   - The build needs root through `sudo`, which asks for a password. If you
     cannot enter it, ask the user; do not work around it.
 - GitHub Actions (`ubuntu-latest`) stays for release builds: tags `v*` attach
-  the ISO to a GitHub release. Use `gh run watch` / `gh run view --log-failed`
-  to check builds instead of asking the user.
+  the ISO to a GitHub release.
+- Verification of all work is local: `scripts/build-local.sh`, then
+  `scripts/test-local.sh`. Never trigger GitHub workflows yourself (no
+  `gh workflow run`, no pushing `v*` tags) and never use `gh run watch`,
+  unless the user explicitly asks for a release build.
 - CI and local builds share one code path: build steps go in
   `scripts/build-iso.sh`, package lists in `scripts/lib/common.sh`. Do not
   copy them into the workflow or the local wrappers.
@@ -74,14 +77,13 @@ THIRD_PARTY.md
 README.md
 ```
 
-## CI
+## CI (release builds only)
 - `build-iso.yml`: builds the launcher (Linux amd64 release), installs it
   into the chroot, builds the ISO, uploads it as an artifact (short
   retention) and attaches it to a GitHub release on tags.
-- Triggers: pushed tags `v*` (release builds) and `workflow_dispatch` (manual
-  start from the Actions tab or `gh workflow run build-iso.yml`). It does not
-  run on every push or on pull requests. A concurrency group cancels an older
-  run for the same ref when a new one starts.
+- Triggers, for every workflow: pushed tags `v*` and `workflow_dispatch` only,
+  never `push` to branches or `pull_request`. A concurrency group cancels an
+  older run for the same ref when a new one starts.
 - Smoke test job: boot the ISO in QEMU with OVMF (no KVM needed, it is slow,
   that is fine), wait for the launcher, take a screenshot via QMP
   `screendump`, upload the PNG as an artifact. A build only counts as green
@@ -89,7 +91,7 @@ README.md
 
 ## Milestones (finish and verify one before starting the next)
 1. Minimal ISO: boots in QEMU (UEFI + BIOS), autologin, `cage` shows a
-   placeholder fullscreen page. CI + QEMU screenshot working.
+   placeholder fullscreen page. Local QEMU screenshot working.
 2. Launcher UI: animated original background, home row with tiles,
    settings screen, power menu, full controller + keyboard navigation.
 3. shadPS4 integration: library scan, launch game fullscreen, return to the
@@ -100,7 +102,7 @@ README.md
 
 ## Working style
 - Small commits with clear messages. Push after each working step.
-- After every change that affects the ISO, check CI and the QEMU screenshot
-  yourself before reporting success.
+- After every change that affects the ISO, build and test locally and look at
+  the QEMU screenshots yourself before reporting success.
 - If something cannot be verified in QEMU (real GPU, Bluetooth, Wi-Fi), say so
   and list what the user must test on real hardware.
