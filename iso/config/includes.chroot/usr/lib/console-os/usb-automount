@@ -5,7 +5,8 @@
 #
 # udev must not mount anything itself (it runs in its own mount namespace),
 # so systemd-mount asks systemd to do it. The mount unit is bound to the
-# device: pulling the drive out stops it. Mounts are read-only, and nothing
+# device: pulling the drive out stops it. Mounts are read-only, without fsck
+# (it could write to the drive), and nothing
 # on the drive can be executed. Log: journalctl -t usb-automount
 set -u
 
@@ -39,7 +40,7 @@ add)
 	ntfs) fstype=ntfs3 && options="$options,fmask=0133,dmask=0022" && set -- --owner=player ;;
 	esac
 	log "mounting $dev ($fstype) read-only on $target"
-	systemd-mount --no-block --collect --type="$fstype" --options="$options" "$@" "$dev" "$target" ||
+	systemd-mount --no-block --collect --fsck=no --type="$fstype" --options="$options" "$@" "$dev" "$target" ||
 		log "mounting $dev failed"
 	;;
 remove)
