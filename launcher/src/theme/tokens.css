@@ -1,0 +1,22 @@
+/*
+ * Design tokens. All sizes are rem with 1rem = 16px at 1920x1080; the root
+ * font size scales with the screen, so 1280x720 is an exact scale-down.
+ */
+:root {
+  --ink: #0b0f14;
+  --slate: #141b24;
+  --surface: #1a222d;
+  --surface-raised: #232d3a;
+  --line: #2e3a49;
+  --text: #eef2f6;
+  --muted: #8a97a8;
+  --accent: #f5b14c;
+  --accent-glow: rgba(245, 177, 76, 0.38);
+  --danger: #ff7a6b;
+
+  --font: "Inter Variable", "DejaVu Sans", sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-focus: 120ms;
+  --t-slide: 140ms;
+  --t-screen: 140ms;
+}

@@ -1,0 +1,79 @@
+.background {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--ink) 20%, var(--slate) 100%);
+  pointer-events: none;
+}
+
+/* Soft pools are plain radial gradients: no blur() filter at runtime. */
+.pool {
+  position: absolute;
+  width: 70vw;
+  height: 70vw;
+  border-radius: 50%;
+  will-change: transform, opacity;
+  animation: drift 48s ease-in-out infinite alternate;
+}
+
+.pool--amber {
+  left: -22vw;
+  top: 38vh;
+  background: radial-gradient(closest-side, rgba(245, 150, 60, 0.17), transparent);
+}
+
+.pool--rose {
+  left: 52vw;
+  top: -30vw;
+  background: radial-gradient(closest-side, rgba(214, 90, 98, 0.13), transparent);
+  animation-duration: 56s;
+  animation-delay: -19s;
+}
+
+.pool--teal {
+  left: 46vw;
+  top: 42vh;
+  background: radial-gradient(closest-side, rgba(46, 150, 140, 0.13), transparent);
+  animation-duration: 61s;
+  animation-delay: -37s;
+}
+
+.pool--steel {
+  left: 4vw;
+  top: -34vw;
+  background: radial-gradient(closest-side, rgba(110, 132, 170, 0.11), transparent);
+  animation-duration: 43s;
+  animation-delay: -8s;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  to {
+    transform: translate3d(9vw, -7vh, 0) scale(1.18);
+    opacity: 0.9;
+  }
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.background--still .pool {
+  animation: none;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pool {
+    animation: none;
+  }
+}
