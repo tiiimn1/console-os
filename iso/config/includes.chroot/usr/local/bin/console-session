@@ -4,6 +4,7 @@
 # the Tauri launcher replaces it in milestone 2.
 #
 # Output goes to the journal: journalctl -t console-session
+# If the session ends, the last messages are also shown on the screen.
 
 # Without a GPU render node (e.g. QEMU with -vga std) wlroots' GL renderer
 # cannot start, so fall back to the CPU renderer.
@@ -13,7 +14,20 @@ fi
 export WLR_NO_HARDWARE_CURSORS=1
 
 # cage options: -d no client decorations, -s allow VT switching (Ctrl+Alt+Fn).
-exec systemd-cat --identifier=console-session -- \
+systemd-cat --identifier=console-session -- \
 	cage -d -s -- \
 	cog --platform=wl --bg-color=#0b1f33 \
 	file:///usr/share/console-os/placeholder/index.html
+status=$?
+
+# A kiosk session should never end. Say why on screen instead of leaving a
+# blank console, then return so that getty logs in again and retries.
+echo
+echo "The console UI stopped (exit status $status). Last messages:"
+sudo journalctl -b -t console-session --no-pager -o cat -n 15
+echo
+echo "Display devices:"
+ls /dev/dri 2>/dev/null || echo "none (no kernel display driver loaded)"
+echo
+echo "Retrying in 60 seconds."
+sleep 60

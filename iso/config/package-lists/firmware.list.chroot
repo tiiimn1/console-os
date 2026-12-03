@@ -1,0 +1,6 @@
+# GPU firmware from non-free-firmware. Without it real AMD and NVIDIA GPUs (and
+# newer Intel ones) cannot start their kernel display driver. QEMU needs none,
+# so the smoke test does not cover this.
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
