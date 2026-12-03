@@ -50,10 +50,26 @@ repository.
 
 ## Binaries from outside Debian
 
-None yet. Every binary that is not a Debian package (for example the shadPS4
-release in milestone 3) must be listed here with name, version, license,
-SHA256 and a link to the exact upstream source.
+Every binary that is not a Debian package is listed here. The pins live in
+`scripts/lib/common.sh`; `scripts/build-iso.sh` downloads the file, refuses it
+unless the SHA256 matches, and unpacks it into the image.
 
-| Name | Version | License | SHA256 | Source |
-|------|---------|---------|--------|--------|
-| – | – | – | – | – |
+| Name | Version | License | SHA256 (download) | Source |
+|------|---------|---------|-------------------|--------|
+| shadPS4 (`shadps4-linux-sdl-0.21.0.zip`, installed to `/opt/shadps4`) | 0.21.0 (tag `v.0.21.0`, commit `11557f2eb60b3b00712c8887c30852de7615d6df`) | GPL-2.0 | `7c41c58254461d742b5edf564e23795697b63e9e46de11d0e1ed67bd2cbaae68` | https://github.com/shadps4-emu/shadPS4/tree/11557f2eb60b3b00712c8887c30852de7615d6df ([release](https://github.com/shadps4-emu/shadPS4/releases/tag/v.0.21.0)) |
+
+The release zip contains an AppImage. Only its contents are installed, the
+AppImage runtime itself is not shipped. Those contents, as published upstream:
+
+| File in `/opt/shadps4` | What it is | License | Source |
+|------------------------|------------|---------|--------|
+| `usr/bin/shadps4` | the emulator; its statically linked externals (SDL3, fmt, Vulkan headers, ...) are listed in the upstream `externals/` directory of the commit above | GPL-2.0 (externals: their own licenses, see the source tree) | see above |
+| `usr/lib/libcap.so.2` | libcap, copied from the upstream build host (Ubuntu) | BSD-3-Clause or GPL-2.0 | https://git.kernel.org/pub/scm/libs/libcap/libcap.git, copyright in `usr/share/doc/libcap2/copyright` |
+| `usr/lib/libudev.so.1` | libudev from systemd, copied from the upstream build host (Ubuntu) | LGPL-2.1-or-later | https://github.com/systemd/systemd, copyright in `usr/share/doc/libudev1/copyright` |
+| `usr/optional/libstdc++.so.6`, `usr/optional/libgcc_s.so.1` | GCC runtime, used only when newer than the system's | GPL-3.0 with GCC Runtime Library Exception | https://gcc.gnu.org |
+| `AppRun`, `usr/optional/exec.so` | start script and helper from linuxdeploy-plugin-checkrt | MIT | https://github.com/linuxdeploy/linuxdeploy-plugin-checkrt |
+
+The image contains `/usr/share/doc/shadps4/README` with the same source links.
+
+No firmware, system modules, keys or fonts of the original console are
+bundled; shadPS4 runs without them, and games that need them do not work.

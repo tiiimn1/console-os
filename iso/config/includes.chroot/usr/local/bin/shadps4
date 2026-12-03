@@ -1,0 +1,5 @@
+#!/bin/sh
+# The bundled shadPS4 release, unpacked from its AppImage at build time.
+# AppRun picks the newer of the system's and the bundled C++ runtime.
+# Version and source: /usr/share/doc/shadps4/README
+exec /opt/shadps4/AppRun "$@"

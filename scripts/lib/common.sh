@@ -10,6 +10,7 @@ BUILD_PACKAGES=(
 	grub-pc-bin grub-efi-amd64-bin
 	syslinux syslinux-common syslinux-utils isolinux
 	cpio zstd
+	curl python3
 )
 
 # Needed by scripts/qemu_smoke.py (the QEMU smoke test).
@@ -24,6 +25,14 @@ LAUNCHER_BUILD_PACKAGES=(
 
 # Only needed on a development machine: screenshots of the launcher frontend.
 DEV_PACKAGES=(chromium)
+
+# shadPS4, the emulator. A pinned upstream release, checked against its
+# SHA256 and unpacked into the image by scripts/build-iso.sh. When changing
+# the version, update all four values and THIRD_PARTY.md.
+SHADPS4_VERSION=0.21.0
+SHADPS4_COMMIT=11557f2eb60b3b00712c8887c30852de7615d6df
+SHADPS4_URL=https://github.com/shadps4-emu/shadPS4/releases/download/v.0.21.0/shadps4-linux-sdl-0.21.0.zip
+SHADPS4_SHA256=7c41c58254461d742b5edf564e23795697b63e9e46de11d0e1ed67bd2cbaae68
 
 # live-build work directory, including the apt package cache. It lives outside
 # the checkout: the build runs as root and must not change the ownership of
