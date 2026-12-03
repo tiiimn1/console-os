@@ -1,0 +1,8 @@
+# Mount filesystems on USB drives read-only under /media/usb/<kernel name>,
+# so that the launcher can offer to import game folders from them. The
+# helper skips the drive the live system was started from.
+SUBSYSTEM!="block", GOTO="console_usb_end"
+ENV{ID_BUS}!="usb", GOTO="console_usb_end"
+ACTION=="add", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}=="vfat|exfat|ntfs|ext2|ext3|ext4", RUN+="/usr/lib/console-os/usb-automount add %k $env{ID_FS_TYPE}"
+ACTION=="remove", RUN+="/usr/lib/console-os/usb-automount remove %k"
+LABEL="console_usb_end"

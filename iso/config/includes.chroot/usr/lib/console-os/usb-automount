@@ -1,0 +1,53 @@
+#!/bin/sh
+# Called by udev (90-console-usb-automount.rules):
+#   usb-automount add <kernel name> <filesystem type>
+#   usb-automount remove <kernel name>
+#
+# udev must not mount anything itself (it runs in its own mount namespace),
+# so systemd-mount asks systemd to do it. The mount unit is bound to the
+# device: pulling the drive out stops it. Mounts are read-only, and nothing
+# on the drive can be executed. Log: journalctl -t usb-automount
+set -u
+
+action="$1"
+name="$2"
+dev="/dev/$name"
+target="/media/usb/$name"
+
+log() {
+	logger -t usb-automount -- "$*"
+}
+
+# The whole disk a block device belongs to (itself for a whole disk).
+disk_of() {
+	parent="$(lsblk -ndo PKNAME "$1" 2>/dev/null)"
+	echo "${parent:-$(basename "$1")}"
+}
+
+case "$action" in
+add)
+	fstype="$3"
+	live="$(findmnt -nvo SOURCE /run/live/medium 2>/dev/null || true)"
+	if [ -n "$live" ] && [ "$(disk_of "$live")" = "$(disk_of "$dev")" ]; then
+		log "$dev is on the live system's own drive, not mounting it"
+		exit 0
+	fi
+	options=ro,nosuid,nodev,noexec
+	set --
+	case "$fstype" in
+	vfat | exfat) options="$options,fmask=0133,dmask=0022" && set -- --owner=player ;;
+	ntfs) fstype=ntfs3 && options="$options,fmask=0133,dmask=0022" && set -- --owner=player ;;
+	esac
+	log "mounting $dev ($fstype) read-only on $target"
+	systemd-mount --no-block --collect --type="$fstype" --options="$options" "$@" "$dev" "$target" ||
+		log "mounting $dev failed"
+	;;
+remove)
+	# Normally already gone with the device; this catches the rest.
+	systemd-mount --umount --no-block "$target" >/dev/null 2>&1 || true
+	;;
+*)
+	log "unknown action: $action"
+	exit 1
+	;;
+esac

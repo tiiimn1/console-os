@@ -140,7 +140,8 @@ of console-os.
 EOF
 
 chmod 0755 "$work"/auto/* "$work"/config/hooks/normal/*.hook.chroot \
-	"$work"/config/includes.chroot/usr/local/bin/*
+	"$work"/config/includes.chroot/usr/local/bin/* \
+	"$work"/config/includes.chroot/usr/lib/console-os/*
 
 cd "$work"
 # A plain `lb clean` removes the previous chroot and image but keeps cache/.
