@@ -3,10 +3,14 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./theme/tokens.css";
 import "./theme/base.css";
+import "./screens/screen.css";
 import { App } from "./App";
+import { InputProvider } from "./input/InputProvider";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <InputProvider>
+      <App />
+    </InputProvider>
   </StrictMode>,
 );

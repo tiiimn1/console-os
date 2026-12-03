@@ -1,0 +1,31 @@
+.library__text {
+  position: absolute;
+  top: 9rem;
+  left: 8rem;
+  color: var(--muted);
+}
+
+.library__grid {
+  position: absolute;
+  top: 13rem;
+  left: 8rem;
+  display: grid;
+  grid-template-columns: repeat(7, 13rem);
+  gap: 2rem;
+}
+
+.library__grid img {
+  display: block;
+  width: 13rem;
+  height: 13rem;
+  border-radius: 0.75rem;
+}
+
+.library__grid span {
+  display: block;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1.25rem;
+}
