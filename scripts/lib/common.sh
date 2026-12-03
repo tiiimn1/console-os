@@ -13,8 +13,9 @@ BUILD_PACKAGES=(
 	curl python3
 )
 
-# Needed by scripts/qemu_smoke.py (the QEMU smoke test).
-TEST_PACKAGES=(qemu-system-x86 qemu-utils ovmf python3)
+# Needed by scripts/qemu_smoke.py (the QEMU smoke test); mtools writes the
+# test USB stick of scripts/smoke_games.py.
+TEST_PACKAGES=(qemu-system-x86 qemu-utils ovmf python3 mtools)
 
 # Needed to build the launcher (Tauri v2). Rust itself comes from rustup.
 LAUNCHER_BUILD_PACKAGES=(

@@ -6,7 +6,9 @@
 //!
 //! shadPS4 0.21.0 CLI (src/main.cpp at the pinned tag):
 //!   shadps4 [--fullscreen true|false] <game folder or eboot.bin>
-//! A folder is resolved to `<folder>/eboot.bin` by Emulator::Run.
+//! A folder is resolved to `<folder>/eboot.bin` by Emulator::Run. When it
+//! cannot load a game it logs a `<Critical>` line and exits with code 0, so
+//! the end of the log counts as much as the exit status.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -32,6 +34,8 @@ pub const FORCE_QUIT_HOLD: Duration = Duration::from_secs(2);
 const KILL_GRACE: Duration = Duration::from_secs(3);
 const LOG_RUNS_KEPT: usize = 5;
 const LOG_TAIL_LINES: usize = 12;
+/// A critical line among this many last log lines means the start failed.
+const CRITICAL_WINDOW: usize = 8;
 
 /// QEMU smoke test only: the title ID that runs the stand-in emulator. The
 /// file is written at boot by console-os-qemu-test.service, which runs only
@@ -310,8 +314,32 @@ pub fn launch_game(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+fn group_alive(pgid: i32) -> bool {
+    // SAFETY: signal 0 only checks whether the process group exists.
+    unsafe { libc::kill(-pgid, 0) == 0 }
+}
+
+/// shadPS4 exits with code 0 even when it cannot load a game; it logs a
+/// `<Critical>` line just before. Only the end of the log counts: games log
+/// critical lines while they run fine, too.
+pub fn ended_with_critical(tail: &[String]) -> bool {
+    tail.iter()
+        .rev()
+        .take(CRITICAL_WINDOW)
+        .any(|line| line.contains("<Critical>"))
+}
+
 fn wait_for_exit(app: AppHandle, mut child: std::process::Child) {
+    let pgid = child.id() as i32;
     let status = child.wait();
+    // Some games make shadPS4 restart itself: it starts a new instance and
+    // the first one exits. The game runs as long as its process group does.
+    if group_alive(pgid) {
+        eprintln!("game: pid {pgid} exited, waiting for the rest of its process group");
+        while group_alive(pgid) {
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
     let games = app.state::<Games>();
     let Some(run) = games
         .running
@@ -321,13 +349,16 @@ fn wait_for_exit(app: AppHandle, mut child: std::process::Child) {
     else {
         return;
     };
-    // The game may have left helper processes behind in its group.
-    unsafe { libc::kill(-run.pid, libc::SIGKILL) };
     let forced = games.quit_requested.swap(false, Ordering::Relaxed);
-    let (failed, reason) = match status {
+    let (mut failed, mut reason) = match status {
         Ok(status) => describe_status(status),
         Err(error) => (true, error.to_string()),
     };
+    let tail = log_tail(&run.log, LOG_TAIL_LINES);
+    if !failed && ended_with_critical(&tail) {
+        failed = true;
+        reason = "the emulator reported a critical error".to_string();
+    }
     let crashed = failed && !forced;
     eprintln!(
         "game: {} ended: {reason}{}",
@@ -342,11 +373,7 @@ fn wait_for_exit(app: AppHandle, mut child: std::process::Child) {
         reason,
         seconds: run.started.elapsed().as_secs(),
         log_path: run.log.to_string_lossy().into_owned(),
-        log_tail: if crashed {
-            log_tail(&run.log, LOG_TAIL_LINES)
-        } else {
-            Vec::new()
-        },
+        log_tail: if crashed { tail } else { Vec::new() },
     };
     if let Some(dir) = run.log.parent() {
         prune_logs(dir, LOG_RUNS_KEPT);
@@ -538,6 +565,16 @@ mod tests {
         let tail = log_tail(&path, 3);
         assert_eq!(tail, ["line 17", "line 18", "line 19"]);
         assert!(log_tail(&dir.0.join("missing.log"), 3).is_empty());
+    }
+
+    #[test]
+    fn notices_a_critical_error_at_the_end() {
+        let lines = |text: &str| text.lines().map(String::from).collect::<Vec<_>>();
+        let failed = lines("[Loader] <Info> start\n[Loader] <Critical> emulator.cpp:Run: Failed to load game's eboot.bin\n[Core] <Info> shutdown");
+        assert!(ended_with_critical(&failed));
+        let mut fine = lines("[Lib.Gnm] <Critical> something unimplemented");
+        fine.extend((0..CRITICAL_WINDOW).map(|i| format!("[Render] <Info> frame {i}")));
+        assert!(!ended_with_critical(&fine));
     }
 
     #[test]

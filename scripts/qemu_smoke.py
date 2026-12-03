@@ -7,6 +7,12 @@ launcher with the keyboard (Settings, then Power, then Shut down), saving a
 screenshot of each, and expects the machine to power off. Screenshots and the
 serial log go into --out.
 
+With --games it first tests the game library (scripts/smoke_games.py): it
+plugs in a USB stick with two fake games, imports both from the Library,
+starts the first one with the real shadPS4 (which must fail and report it),
+then starts the second one, which runs a stand-in emulator (enabled for its
+title ID through QEMU's fw_cfg), and holds the Home key to end it.
+
 Usage:
   scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke/
 
@@ -24,6 +30,8 @@ import socket
 import subprocess
 import sys
 import time
+
+import smoke_games
 
 # Must match launcher/src/theme/tokens.css: a dark background and the accent
 # colour #f5b14c of the focus ring.
@@ -86,6 +94,14 @@ def qemu_command(args, qmp_path, serial_path, workdir):
         "-qmp", f"unix:{qmp_path},server=on,wait=off",
         "-no-reboot",
     ]
+    if args.games:
+        stick = smoke_games.build_image(os.path.join(workdir, "smoke-games.img"))
+        cmd += [
+            "-device", "qemu-xhci,id=xhci",
+            # Plugged in later with device_add, like a real stick.
+            "-drive", f"if=none,id=stick,format=raw,file={stick}",
+            "-fw_cfg", f"name=opt/console-os/test-stub-title,string={smoke_games.HOLD_TITLE_ID}",
+        ]
     if args.mode in OVMF_CANDIDATES:
         code_candidates, vars_candidates = OVMF_CANDIDATES[args.mode]
         code = first_existing(code_candidates)
@@ -187,6 +203,90 @@ def press(qmp, key, settle):
     time.sleep(settle)
 
 
+def screen_black(width, dark, accent, text):
+    """No launcher on screen: what cage shows while the stand-in game runs."""
+    return dark >= 0.98 and accent == 0 and text == 0
+
+
+def drive_games(qmp, out, mode, settle):
+    """USB import, crash report, force quit. Returns a list of failures."""
+    failures = []
+    ppm = os.path.join(out, "games.ppm")
+
+    def shot(name):
+        path = os.path.join(out, f"{name}-{mode}.png")
+        qmp.execute("screendump", filename=path, format="png")
+        print(f"screenshot: {path}", flush=True)
+
+    def state():
+        qmp.execute("screendump", filename=ppm)
+        return analyse(ppm)
+
+    def wait_for(check, what, timeout):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if check(*[v for i, v in enumerate(state()) if i != 1]):
+                return True
+            time.sleep(1)
+        failures.append(what)
+        print(f"FAIL: {what}", flush=True)
+        return False
+
+    print("plugging in the test USB stick", flush=True)
+    qmp.execute("device_add", driver="usb-storage", bus="xhci.0", drive="stick", id="stickdev")
+    # Mount, then the launcher's 2 s poll and scan.
+    time.sleep(settle * 3)
+    shot("usb-hint")
+
+    # Home row (empty) -> function row -> Library. The USB row has the focus.
+    for key in ["up", "ret"]:
+        press(qmp, key, settle)
+    shot("library-usb")
+    press(qmp, "ret", settle)
+    shot("import-confirm")
+    qmp.execute("send-key", keys=[{"type": "qcode", "data": "ret"}])
+    time.sleep(0.5)
+    shot("import-progress")
+    time.sleep(settle * 4)
+    shot("import-done")
+    # Close the result, then import the second game.
+    for key in ["ret", "right", "ret", "ret"]:
+        press(qmp, key, settle)
+    time.sleep(settle * 2)
+    press(qmp, "ret", settle)
+    shot("library-imported")
+
+    # Back home: both games on the row, the last import focused.
+    for key in ["esc", "down"]:
+        press(qmp, key, settle)
+    press(qmp, "left", settle)
+    time.sleep(1)
+    shot("home-games")
+
+    # The real shadPS4 with a fake eboot.bin: it must fail, and the launcher
+    # must come back with the error and the log lines.
+    print("starting Smoke Test Crash with shadPS4", flush=True)
+    press(qmp, "ret", 1)
+    time.sleep(settle * 6)
+    shot("game-crash")
+    press(qmp, "ret", settle)
+    wait_for(ui_visible, "the launcher did not come back after the crash", settle * 6)
+
+    # The stand-in: the launcher must hide, then return after holding Home.
+    print("starting Smoke Test Hold with the stand-in emulator", flush=True)
+    press(qmp, "right", settle)
+    press(qmp, "ret", 1)
+    if wait_for(screen_black, "the launcher did not hide while the game ran", settle * 6):
+        shot("game-running")
+        print("holding Home for 3 s", flush=True)
+        qmp.execute("send-key", keys=[{"type": "qcode", "data": "home"}], **{"hold-time": 3000})
+        time.sleep(3)
+        if wait_for(ui_visible, "holding Home did not bring the launcher back", settle * 6):
+            time.sleep(settle)
+            shot("game-returned")
+    return failures
+
+
 def drive_ui(qmp, qemu, out, mode, settle):
     """Navigate with the keyboard and shut the machine down from the menu."""
     def shot(name):
@@ -228,6 +328,8 @@ def main():
     parser.add_argument("--vga", default="std", choices=["std", "virtio"],
                         help="emulated graphics card")
     parser.add_argument("--memory", type=int, default=4096, help="guest RAM in MiB")
+    parser.add_argument("--games", action="store_true",
+                        help="also test USB import and launching games (see above)")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -266,7 +368,8 @@ def main():
                 # Let entry animations finish before the screenshot that counts.
                 time.sleep(settle)
                 qmp.execute("screendump", filename=png_path, format="png")
-                passed = drive_ui(qmp, qemu, out, args.mode, settle)
+                failures = drive_games(qmp, out, args.mode, settle) if args.games else []
+                passed = drive_ui(qmp, qemu, out, args.mode, settle) and not failures
                 break
         if qemu.poll() is None:
             try:
@@ -278,15 +381,17 @@ def main():
             qemu.wait(timeout=30)
         except subprocess.TimeoutExpired:
             qemu.kill()
-        if os.path.exists(ppm_path):
-            os.unlink(ppm_path)
+        for leftover in (ppm_path, os.path.join(out, "games.ppm"), os.path.join(out, "smoke-games.img")):
+            if os.path.exists(leftover):
+                os.unlink(leftover)
         if os.path.exists(qmp_path):
             os.unlink(qmp_path)
 
     print(f"screenshot: {png_path}")
     print(f"serial log: {serial_path}")
     if not passed:
-        print("FAIL: the UI did not appear, or shutting down from it did not work", file=sys.stderr)
+        print("FAIL: the UI did not appear, a game library check failed, "
+              "or shutting down from it did not work", file=sys.stderr)
         sys.exit(1)
     print("PASS")
 

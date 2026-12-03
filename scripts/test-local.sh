@@ -5,6 +5,9 @@
 # Usage: scripts/test-local.sh [--iso PATH] [MODE...]
 #   MODE: bios, uefi, uefi-secureboot (default: all three, like CI)
 #
+# The uefi mode also tests the game library: USB import, a failing game
+# (real shadPS4) and force quit (qemu_smoke.py --games).
+#
 # Uses KVM when /dev/kvm exists, otherwise slow TCG emulation.
 # Screenshots and serial logs are written to smoke/.
 set -euo pipefail
@@ -75,10 +78,12 @@ for mode in "${modes[@]}"; do
 	fi
 	echo
 	echo "=== $mode ==="
-	rm -f "$out"/{screenshot,settings,power,shutdown,shutdown-failed}-"$mode".png "$out/serial-$mode.log"
+	extra=()
+	[ "$mode" != uefi ] || extra+=(--games)
+	rm -f "$out"/*-"$mode".png "$out/serial-$mode.log"
 	python3 "$repo_root/scripts/qemu_smoke.py" \
 		--iso "$iso" --mode "$mode" --out "$out" \
-		--accel "$accel" --timeout "$mode_timeout" --interval 5 ||
+		--accel "$accel" --timeout "$mode_timeout" --interval 5 "${extra[@]}" ||
 		failed+=("$mode")
 done
 

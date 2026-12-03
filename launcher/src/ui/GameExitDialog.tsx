@@ -14,7 +14,7 @@ export function GameExitDialog({ exit, onClose }: { exit: GameExit; onClose: () 
   return (
     <Dialog title={`${exit.title} stopped`} tone="danger" hints={[{ key: "Enter", button: "south", label: "OK" }]}>
       <p>
-        The emulator ended with an error ({exit.reason}). Not every game runs yet, and games need a GPU with Vulkan
+        It ended with an error: {exit.reason}. Not every game runs in shadPS4 yet, and games need a GPU with Vulkan
         1.3.
       </p>
       {exit.logTail.length > 0 && <pre>{exit.logTail.join("\n")}</pre>}
