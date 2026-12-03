@@ -5,10 +5,11 @@ living-room console: it boots straight into a fullscreen, controller-driven
 launcher and runs games through the open-source shadPS4 emulator.
 Users supply their own dumped games; nothing here helps obtain them.
 
-**Status: milestone 2** – the ISO boots (UEFI, UEFI with Secure Boot,
+**Status: milestone 3** – the ISO boots (UEFI, UEFI with Secure Boot,
 legacy BIOS), logs in automatically as `player` and shows the launcher
-fullscreen in the `cage` kiosk compositor. Starting games arrives with
-milestone 3.
+fullscreen in the `cage` kiosk compositor. The launcher lists the games in
+`~/games`, imports game folders from USB drives and starts them with the
+bundled shadPS4 0.21.0.
 
 ## Download
 
@@ -30,9 +31,33 @@ sudo dd if=console-os-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 | Back | Esc, Backspace | East button |
 | Options (unused so far) | Tab | Start |
 | Home | H, Home | Mode / guide button |
+| End the running game | hold Home for 2 s | hold the guide button for 2 s |
 
 Shutting down and restarting go through `systemctl`; `polkitd` allows this for
 the user of the active local session, without sudo.
+
+## Games
+
+- **Library:** every folder `/home/player/games/<folder>/` with an
+  `eboot.bin` is a game. Title and title ID come from `sce_sys/param.sfo`
+  (else the folder name is shown), the tile from `sce_sys/icon0.png`, the
+  background of the focused game from `sce_sys/pic1.png`.
+- **USB import:** USB drives (FAT, exFAT, NTFS, ext2-4) are mounted
+  read-only, `nosuid,nodev,noexec`, under `/media/usb/<device>`. The Library
+  lists the extracted game folders on them (up to three folders deep) and
+  copies one into the library with a progress bar. Only plain folders are
+  copied: no PKG files, no decryption. On the live ISO, `/home` is in RAM,
+  so large games only fit after installing to disk (milestone 5).
+- **Playing:** the launcher runs `shadps4 --fullscreen true <folder>` and
+  hides while it runs. When the game ends it comes back on the same tile; if
+  shadPS4 failed, it shows the reason and the last log lines. Logs of the
+  last 5 runs per game: `~/.local/share/console-os/logs/<title ID>/`;
+  shadPS4's own log and saves: `~/.local/share/shadPS4/`.
+- **Requirements:** games need a GPU with Vulkan 1.3. Settings > System info
+  shows the GPU, driver and Vulkan version, and the home screen warns when
+  there is no such GPU (also in QEMU, where only Mesa's CPU driver exists).
+  No firmware modules or fonts of the original console are included, so
+  games that need them do not run.
 
 ## Launcher development
 
@@ -45,7 +70,11 @@ npm test           # frontend logic tests
 (cd src-tauri && cargo test)
 ```
 
-`?demo` fills the game row with invented titles. `scripts/build-launcher.sh`
+`?demo` fills the game row with invented titles, `?usb` adds a USB drive
+with games to import (the import is simulated), `?novulkan` shows the GPU
+warning, and `?screen=library` (or `settings`, `power`) opens that screen.
+`CONSOLE_GAMES_DIR` and `CONSOLE_EMULATOR` override the games folder and the
+emulator for the backend. `scripts/build-launcher.sh`
 builds the release binary; the ISO build runs it automatically.
 
 ## Graphics hardware
@@ -134,6 +163,14 @@ Secure Boot using OVMF with Microsoft keys), takes screenshots via QMP
 It then uses the keyboard to open Settings and the power menu, saves a
 screenshot of each, and expects "Shut down" to power the machine off. CI
 uploads the screenshots and serial log as the `smoke-<mode>` artifacts.
+
+With `--games` (used by `scripts/test-local.sh` for the uefi mode) it first
+plugs in a generated USB stick with two fake games (`scripts/smoke_games.py`),
+imports both, starts one with the real shadPS4 (it must fail and the error
+must be shown) and one that must keep running until Home is held. That second
+one runs `/usr/lib/console-os/test-emulator` instead of shadPS4: the launcher
+does this only for the title ID that QEMU passes as
+`-fw_cfg name=opt/console-os/test-stub-title`, which no real PC has.
 
 ```sh
 python3 scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke
