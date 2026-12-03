@@ -15,6 +15,16 @@ BUILD_PACKAGES=(
 # Needed by scripts/qemu_smoke.py (the QEMU smoke test).
 TEST_PACKAGES=(qemu-system-x86 qemu-utils ovmf python3)
 
+# Needed to build the launcher (Tauri v2). Rust itself comes from rustup.
+LAUNCHER_BUILD_PACKAGES=(
+	nodejs npm rustup
+	build-essential pkg-config ca-certificates file
+	libwebkit2gtk-4.1-dev libudev-dev librsvg2-dev libssl-dev
+)
+
+# Only needed on a development machine: screenshots of the launcher frontend.
+DEV_PACKAGES=(chromium)
+
 # live-build work directory, including the apt package cache. It lives outside
 # the checkout: the build runs as root and must not change the ownership of
 # files in the repository. Not under /var/tmp, which is cleaned by age.
