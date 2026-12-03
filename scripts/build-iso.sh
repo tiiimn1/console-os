@@ -100,6 +100,8 @@ install_shadps4() {
 	offset=$(($(od -An -t u8 -j 40 -N 8 "$appimage") + \
 		$(od -An -t u2 -j 58 -N 2 "$appimage") * $(od -An -t u2 -j 60 -N 2 "$appimage")))
 	rm -rf "$dest"
+	# unsquashfs creates the target directory, but not its parents.
+	mkdir -p "$(dirname "$dest")"
 	unsquashfs -q -no-xattrs -o "$offset" -d "$dest" "$appimage" >/dev/null
 	rm -rf "$tmp"
 	chown -R root:root "$dest"
