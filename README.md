@@ -19,6 +19,13 @@ a GitHub release. Write it to a USB stick with any raw image writer, e.g.:
 sudo dd if=console-os-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
+## Graphics hardware
+
+Kernel, Mesa and GPU firmware come from `trixie-backports`, because GeForce
+RTX 50 series cards are not supported by the versions in trixie. NVIDIA cards
+use the open drivers (nouveau + NVK), not the proprietary one. The QEMU smoke
+test cannot cover real GPUs.
+
 ## How it boots
 
 1. GRUB (UEFI, signed shim + GRUB from Debian) or ISOLINUX (BIOS) boots the

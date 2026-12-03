@@ -10,7 +10,10 @@ kbd
 cage
 cog
 
-# Mesa (software rendering fallback for VMs; real GPU drivers come in milestone 4)
+# Mesa. The Vulkan drivers are needed already for the UI: on recent NVIDIA
+# cards OpenGL runs on top of NVK.
+mesa-vulkan-drivers
+libvulkan1
 libegl-mesa0
 libgl1-mesa-dri
 libgles2

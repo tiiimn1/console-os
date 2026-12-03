@@ -13,6 +13,9 @@ manifest (`iso/chroot.packages.live` during the build). Source code for every
 Debian package is available at <https://sources.debian.org/> and, for exact
 versions, at <https://snapshot.debian.org/>.
 
+The graphics stack (Linux kernel, Mesa, libdrm, GPU firmware) comes from
+`trixie-backports` instead, see `iso/config/archives/backports.pref.chroot`.
+
 Notable components:
 
 | Component | Source | License | Upstream source |
@@ -22,7 +25,7 @@ Notable components:
 | cage (kiosk compositor) | Debian trixie `cage` 0.2.0 | MIT | https://github.com/cage-kiosk/cage |
 | cog (placeholder web view, milestone 1 only) | Debian trixie `cog` 0.18 | MIT | https://github.com/Igalia/cog |
 | shim-signed / grub-efi-amd64-signed | Debian trixie | GPL-3.0+ (GRUB), BSD-2 (shim) | https://salsa.debian.org/efi-team/shim, https://salsa.debian.org/grub-team/grub |
-| firmware-amd-graphics / firmware-intel-graphics / firmware-nvidia-graphics (GPU firmware, no source code) | Debian trixie `non-free-firmware` | proprietary, redistributable (see each package's `copyright` file) | https://salsa.debian.org/kernel-team/firmware-nonfree |
+| firmware-amd-graphics / firmware-intel-graphics / firmware-nvidia-graphics (GPU firmware, no source code) | Debian trixie-backports `non-free-firmware` | proprietary, redistributable (see each package's `copyright` file) | https://salsa.debian.org/kernel-team/firmware-nonfree |
 
 ## Binaries from outside Debian
 

@@ -28,6 +28,11 @@ sudo journalctl -b -t console-session --no-pager -o cat -n 15
 echo
 echo "Display devices:"
 ls /dev/dri 2>/dev/null || echo "none (no kernel display driver loaded)"
+for card in /sys/class/drm/card[0-9]; do
+	[ -e "$card" ] || continue
+	echo "${card##*/}: $(basename "$(readlink -f "$card/device/driver")")"
+done
+echo "Kernel $(uname -r)"
 echo
 echo "Retrying in 60 seconds."
 sleep 60
