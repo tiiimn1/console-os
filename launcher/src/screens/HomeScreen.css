@@ -163,3 +163,33 @@
   color: var(--danger);
   font-size: 1.6rem;
 }
+
+/* The focused game's pic1.png, faded in behind everything and darkened
+   towards the row and the text. */
+.home__art {
+  position: absolute;
+  inset: 0;
+  animation: art-in 420ms var(--ease);
+}
+
+.home__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.42;
+}
+
+.home__art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(11, 15, 20, 0.85) 0%, rgba(11, 15, 20, 0.2) 65%),
+    linear-gradient(0deg, rgba(11, 15, 20, 0.9) 0%, transparent 45%);
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+  }
+}

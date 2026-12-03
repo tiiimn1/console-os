@@ -6,10 +6,14 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { demoGames } from "./demo";
 
 export interface Game {
+  /** The folder name under ~/games. */
   id: string;
   title: string;
-  /** Image URL; a folder icon is shown without one. */
-  icon?: string;
+  titleId?: string | null;
+  /** Tile image URL (icon0.png); a generated tile is shown without one. */
+  icon?: string | null;
+  /** Background image URL (pic1.png) while the game is focused. */
+  background?: string | null;
 }
 
 export interface SystemInfo {
@@ -46,8 +50,9 @@ export interface VulkanInfo {
 
 export type PowerAction = "shutdown" | "restart";
 
-/** The library scan arrives with milestone 3; `?demo` fills the row until then. */
-export function getGames(): Game[] {
+/** The game folders in ~/games. In the browser preview, `?demo` fills the row. */
+export async function getGames(): Promise<Game[]> {
+  if (isTauri()) return invoke<Game[]>("games");
   return new URLSearchParams(window.location.search).has("demo") ? demoGames : [];
 }
 

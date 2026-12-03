@@ -3,6 +3,7 @@ import type { Game } from "../backend/api";
 import { playSound } from "../audio/sfx";
 import { useActions } from "../input/InputProvider";
 import { HintBar } from "../ui/HintBar";
+import { GameTile } from "../ui/GameTile";
 import { Icon } from "../ui/Icon";
 import { FUNCTIONS, initialFocus, moveFocus, type HomeFunction } from "./homeModel";
 import "./HomeScreen.css";
@@ -31,6 +32,20 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
   // The ref is current immediately, even for two inputs within one frame.
   const focusRef = useRef(focus);
 
+  // Keep the focus on the same game when the list changes (rescans, imports).
+  const focusedId = useRef<string | null>(null);
+  useEffect(() => {
+    const current = focusRef.current;
+    const wanted = focusedId.current;
+    let index = wanted === null ? -1 : games.findIndex((game) => game.id === wanted);
+    if (index < 0) index = Math.min(current.game, Math.max(games.length - 1, 0));
+    focusedId.current = games.length ? games[index].id : null;
+    if (index === current.game) return;
+    const next = { ...current, game: index };
+    focusRef.current = next;
+    setFocus(next);
+  }, [games]);
+
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), NOTICE_MS);
@@ -50,15 +65,21 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
     if (next === current) return;
     focusRef.current = next;
     setFocus(next);
+    if (games.length) focusedId.current = games[next.game].id;
     setNotice("");
     playSound(action === "back" ? "back" : "move");
   }, active);
 
   const inGames = focus.zone === "games";
-  const selected = tiles[focus.game];
+  const selected = tiles[Math.min(focus.game, tiles.length - 1)];
 
   return (
     <main className={active ? "screen home" : "screen home screen--hidden"}>
+      {selected.background && (
+        <div className="home__art" key={selected.id} aria-hidden="true">
+          <img src={selected.background} alt="" draggable={false} />
+        </div>
+      )}
       {warning && (
         <p className="home__warning" role="alert">
           <Icon name="warning" />
@@ -83,7 +104,7 @@ export function HomeScreen({ games, active, onOpen, warning }: Props) {
         <ul className="games__row" style={{ "--index": focus.game } as CSSProperties}>
           {tiles.map((game, index) => (
             <li className={index === focus.game ? "tile tile--selected" : "tile"} key={game.id}>
-              {game.icon ? <img src={game.icon} alt="" /> : <Icon name="folder" className="tile__placeholder" />}
+              {games.length ? <GameTile game={game} /> : <Icon name="folder" className="tile__placeholder" />}
             </li>
           ))}
         </ul>

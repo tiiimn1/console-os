@@ -14,8 +14,8 @@
   gap: 2rem;
 }
 
-.library__grid img {
-  display: block;
+.library__tile {
+  overflow: hidden;
   width: 13rem;
   height: 13rem;
   border-radius: 0.75rem;

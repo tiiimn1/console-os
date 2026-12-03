@@ -12,7 +12,7 @@ function art(from: string, to: string, shape: string): string {
 
 const soft = `fill="#fff" fill-opacity="0.22"`;
 
-export const demoGames: Game[] = [
+const games: Game[] = [
   { id: "orbit", title: "Hollow Orbit", icon: art("#3b2d5e", "#b0546b", `<circle cx="150" cy="95" r="62" ${soft}/>`) },
   { id: "tides", title: "Paper Tides", icon: art("#14464a", "#4fa391", `<path d="M0 170q60-50 120 0t120 0v70H0z" ${soft}/>`) },
   { id: "ember", title: "Ember Courier", icon: art("#5a2a14", "#e09a45", `<path d="M120 40l60 160H60z" ${soft}/>`) },
@@ -20,4 +20,10 @@ export const demoGames: Game[] = [
   { id: "signal", title: "Last Signal North", icon: art("#1d2b45", "#6c86ac", `<path d="M30 200L100 70l40 70 25-35 45 95z" ${soft}/>`) },
   { id: "kiln", title: "Kiln & Compass", icon: art("#4a1f2c", "#c06a52", `<circle cx="120" cy="120" r="70" fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="18"/>`) },
   { id: "moss", title: "Mosslight", icon: art("#0f2f33", "#6e9c6a", `<circle cx="80" cy="150" r="38" ${soft}/><circle cx="165" cy="85" r="24" ${soft}/>`) },
+];
+
+/** The first three get their art as background too; one has no art at all. */
+export const demoGames: Game[] = [
+  ...games.map((game, index) => (index < 3 ? { ...game, background: game.icon } : game)),
+  { id: "plain", title: "A Game Without Art" },
 ];

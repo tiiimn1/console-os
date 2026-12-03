@@ -1,6 +1,7 @@
 import { playSound } from "../audio/sfx";
 import type { Game } from "../backend/api";
 import { useActions } from "../input/InputProvider";
+import { GameTile } from "../ui/GameTile";
 import { HintBar } from "../ui/HintBar";
 import "./LibraryScreen.css";
 
@@ -21,7 +22,9 @@ export function LibraryScreen({ games, onClose }: { games: Game[]; onClose: () =
       <ul className="library__grid">
         {games.map((game) => (
           <li key={game.id}>
-            {game.icon && <img src={game.icon} alt="" />}
+            <div className="library__tile">
+              <GameTile game={game} />
+            </div>
             <span>{game.title}</span>
           </li>
         ))}

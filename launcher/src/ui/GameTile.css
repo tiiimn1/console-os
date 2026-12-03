@@ -1,0 +1,26 @@
+.game-tile {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.game-tile--generated {
+  display: flex;
+  align-items: flex-end;
+  padding: 8%;
+  overflow: hidden;
+}
+
+/* Sized relative to the tile, so it fits the home row and the library. */
+.game-tile--generated span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: rgba(255, 255, 255, 0.9);
+  overflow-wrap: anywhere;
+}
