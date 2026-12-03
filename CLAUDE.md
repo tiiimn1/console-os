@@ -24,13 +24,23 @@ games through the open-source shadPS4 emulator.
   Debian).
 
 ## Dev environment
-- The developer works on an Apple Silicon Mac. Do NOT try to build the ISO
-  locally on macOS. ISO builds run in GitHub Actions on `ubuntu-latest`
-  (amd64, sudo available).
-- Local work on the Mac: edit code, run the launcher frontend in dev mode,
-  run unit tests, push, then read CI results with `gh`.
-- Use `gh run watch` / `gh run view --log-failed` to check builds instead of
-  asking the user.
+- The main dev loop is local: WSL2 (Debian trixie, amd64) on the developer's
+  Windows PC, with the repo in the WSL file system (not under `/mnt/c`).
+  - `scripts/build-local.sh` builds the ISO (apt package cache in
+    `/var/cache/console-os-build`, `--clean` drops it) and copies it to
+    `/mnt/c/VMs/console-os.iso` for VMware (override with `VM_ISO_PATH`;
+    `--copy-only` retries just the copy).
+  - `scripts/test-local.sh` boots the ISO in QEMU (BIOS, UEFI, UEFI Secure
+    Boot) and saves screenshots to `smoke/`. Look at them.
+  - The build needs root through `sudo`, which asks for a password. If you
+    cannot enter it, ask the user; do not work around it.
+- GitHub Actions (`ubuntu-latest`) stays for release builds: tags `v*` attach
+  the ISO to a GitHub release. Use `gh run watch` / `gh run view --log-failed`
+  to check builds instead of asking the user.
+- CI and local builds share one code path: build steps go in
+  `scripts/build-iso.sh`, package lists in `scripts/lib/common.sh`. Do not
+  copy them into the workflow or the local wrappers.
+- Do NOT try to build the ISO on macOS (Apple Silicon is arm64).
 
 ## Architecture
 - Base: Debian stable (trixie) built with `live-build`, hybrid ISO, boots on

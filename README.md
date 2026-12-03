@@ -54,19 +54,47 @@ log to the first serial port (`ttyS0`, 115200 baud).
 - We deliberately do **not** use `live-config`: its user setup creates a user
   with the well-known password `live`.
 
-## Building
+## Building locally (WSL2)
 
-ISO builds run in GitHub Actions (`.github/workflows/build-iso.yml`). Do not
-build on an Apple Silicon Mac: Docker there runs arm64 images, and the x86
-boot loader packages (GRUB for BIOS/UEFI, syslinux) do not exist for arm64,
-so `scripts/build-iso.sh` stops with an error. On an x86_64 Linux machine
-with Docker the same build is:
+The main development loop runs in WSL2 with Debian trixie. Clone the
+repository into the WSL file system (for example `~/console-os`), not onto a
+Windows drive. One-time setup, so QEMU may use KVM:
 
 ```sh
-docker run --rm --privileged -v "$PWD:/src" -w /src debian:trixie scripts/build-iso.sh
+sudo usermod -aG kvm "$USER"   # then: wsl --shutdown (in PowerShell)
 ```
 
-The ISO ends up in `out/console-os-amd64.iso`.
+The package lists are in `scripts/lib/common.sh`; if packages are missing, the
+scripts print the `apt-get install` command to run.
+
+Then, as your normal user:
+
+```sh
+scripts/build-local.sh    # build out/console-os-amd64.iso
+scripts/test-local.sh     # boot it in QEMU, screenshots in smoke/
+```
+
+- Both scripts check their prerequisites first and say what is missing.
+- `build-local.sh` asks for your `sudo` password (live-build needs root). It
+  builds in `/var/cache/console-os-build`, which keeps the apt package cache,
+  so rebuilds are much faster. `--clean` deletes the cache first. The log is
+  `out/build-local.log`, build durations are in `out/build-times.log`.
+- After a successful build the ISO is copied to `/mnt/c/VMs/console-os.iso`
+  for use in a Windows VM (VMware). Set `VM_ISO_PATH` to use another path:
+  `VM_ISO_PATH=/mnt/d/iso/console.iso scripts/build-local.sh`. If a running
+  VM has the old ISO locked, the script says so; power the VM off and run
+  `scripts/build-local.sh --copy-only`.
+- `test-local.sh` tests BIOS, UEFI and UEFI with Secure Boot; name modes to
+  run only some (`scripts/test-local.sh uefi bios`). It uses KVM when
+  `/dev/kvm` exists and TCG emulation otherwise.
+
+## Building in CI
+
+GitHub Actions (`.github/workflows/build-iso.yml`) is used for release builds.
+It runs the same `scripts/build-iso.sh` as the local build, in a
+`debian:trixie` container. Do not build on an Apple Silicon Mac: Docker there
+runs arm64 images, and the x86 boot loader packages (GRUB for BIOS/UEFI,
+syslinux) do not exist for arm64.
 
 ## Smoke test
 
