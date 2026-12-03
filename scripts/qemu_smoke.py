@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Boot the ISO in QEMU and wait until the kiosk UI is on screen.
 
-Takes screenshots through QMP `screendump` and passes as soon as the screen
-shows the UI: most of the screen in the page background colour plus some
-bright text pixels. Writes the final screenshot as PNG and the serial log
-into --out.
+Takes screenshots through QMP `screendump` and waits for the launcher: a mostly
+dark screen with the amber focus ring and some bright text. It then drives the
+launcher with the keyboard (Settings, then Power, then Shut down), saving a
+screenshot of each, and expects the machine to power off. Screenshots and the
+serial log go into --out.
 
 Usage:
   scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke/
@@ -24,11 +25,13 @@ import subprocess
 import sys
 import time
 
-# Must match the background of iso/config/includes.chroot/usr/share/console-os/
-# placeholder/index.html (and later the launcher's background base colour).
-UI_BG = (11, 31, 51)
-BG_TOLERANCE = 12
-MIN_BG_RATIO = 0.50      # at least half the screen is background
+# Must match launcher/src/theme/tokens.css: a dark background and the accent
+# colour #f5b14c of the focus ring.
+ACCENT = (245, 177, 76)
+ACCENT_TOLERANCE = 30
+DARK_LIMIT = 90          # every channel below this counts as background
+MIN_DARK_RATIO = 0.60
+MIN_ACCENT_RATIO = 0.0005
 MIN_TEXT_RATIO = 0.0005  # some bright text is visible...
 MAX_TEXT_RATIO = 0.20    # ...but the screen is not mostly white
 
@@ -154,21 +157,56 @@ def read_ppm(path):
 
 def analyse(ppm_path):
     width, height, pixels = read_ppm(ppm_path)
-    bg = text = total = 0
+    dark = accent = text = total = 0
     step = 7  # sample every 7th pixel, plenty for a ratio
     for i in range(0, width * height, step):
-        r, g, b = pixels[3 * i], pixels[3 * i + 1], pixels[3 * i + 2]
+        rgb = pixels[3 * i:3 * i + 3]
         total += 1
-        if (abs(r - UI_BG[0]) <= BG_TOLERANCE and abs(g - UI_BG[1]) <= BG_TOLERANCE
-                and abs(b - UI_BG[2]) <= BG_TOLERANCE):
-            bg += 1
-        elif r > 180 and g > 180 and b > 180:
+        if max(rgb) < DARK_LIMIT:
+            dark += 1
+        elif all(abs(c - a) <= ACCENT_TOLERANCE for c, a in zip(rgb, ACCENT)):
+            accent += 1
+        elif min(rgb) > 180:
             text += 1
-    return width, height, bg / total, text / total
+    return width, height, dark / total, accent / total, text / total
 
 
-def ui_visible(bg_ratio, text_ratio):
-    return bg_ratio >= MIN_BG_RATIO and MIN_TEXT_RATIO <= text_ratio <= MAX_TEXT_RATIO
+def ui_visible(dark, accent, text):
+    return (dark >= MIN_DARK_RATIO and accent >= MIN_ACCENT_RATIO
+            and MIN_TEXT_RATIO <= text <= MAX_TEXT_RATIO)
+
+
+def press(qmp, key, settle):
+    qmp.execute("send-key", keys=[{"type": "qcode", "data": key}])
+    time.sleep(settle)
+
+
+def drive_ui(qmp, qemu, out, mode, settle):
+    """Navigate with the keyboard and shut the machine down from the menu."""
+    def shot(name):
+        path = os.path.join(out, f"{name}-{mode}.png")
+        qmp.execute("screendump", filename=path, format="png")
+        print(f"screenshot: {path}", flush=True)
+
+    # Home -> function row -> Settings -> System info.
+    for key in ["up", "right", "ret", "down", "down", "down", "down"]:
+        press(qmp, key, settle)
+    shot("settings")
+    # Back home, on to Power, open the menu (focus starts on "Back to home").
+    for key in ["esc", "right", "ret"]:
+        press(qmp, key, settle)
+    shot("power")
+    for key in ["up", "up"]:
+        press(qmp, key, settle)
+    shot("shutdown")
+    qmp.execute("send-key", keys=[{"type": "qcode", "data": "ret"}])
+    try:
+        qemu.wait(timeout=settle * 40)
+    except subprocess.TimeoutExpired:
+        shot("shutdown-failed")
+        return False
+    print("the machine powered off from the power menu", flush=True)
+    return True
 
 
 def main():
@@ -204,15 +242,19 @@ def main():
                 print(f"QEMU exited early with code {qemu.returncode}", flush=True)
                 break
             qmp.execute("screendump", filename=ppm_path)
-            width, height, bg_ratio, text_ratio = analyse(ppm_path)
+            width, height, dark, accent, text = analyse(ppm_path)
             elapsed = int(time.time() - start)
-            print(f"[{elapsed:5d}s] {width}x{height} bg={bg_ratio:.3f} text={text_ratio:.4f}",
-                  flush=True)
+            print(f"[{elapsed:5d}s] {width}x{height} dark={dark:.3f} "
+                  f"accent={accent:.4f} text={text:.4f}", flush=True)
             # Keep a PNG of the latest frame so a failed run still shows something.
             qmp.execute("screendump", filename=png_path, format="png")
-            if ui_visible(bg_ratio, text_ratio):
-                passed = True
+            if ui_visible(dark, accent, text):
                 print(f"UI visible after {elapsed}s", flush=True)
+                settle = 3 if kvm_usable() else 20
+                # Let entry animations finish before the screenshot that counts.
+                time.sleep(settle)
+                qmp.execute("screendump", filename=png_path, format="png")
+                passed = drive_ui(qmp, qemu, out, args.mode, settle)
                 break
         if qemu.poll() is None:
             try:
@@ -232,7 +274,7 @@ def main():
     print(f"screenshot: {png_path}")
     print(f"serial log: {serial_path}")
     if not passed:
-        print("FAIL: the UI did not appear before the timeout", file=sys.stderr)
+        print("FAIL: the UI did not appear, or shutting down from it did not work", file=sys.stderr)
         sys.exit(1)
     print("PASS")
 

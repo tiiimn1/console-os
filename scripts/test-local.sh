@@ -67,7 +67,7 @@ failed=()
 for mode in "${modes[@]}"; do
 	echo
 	echo "=== $mode ==="
-	rm -f "$out/screenshot-$mode.png" "$out/serial-$mode.log"
+	rm -f "$out"/{screenshot,settings,power,shutdown,shutdown-failed}-"$mode".png "$out/serial-$mode.log"
 	python3 "$repo_root/scripts/qemu_smoke.py" \
 		--iso "$iso" --mode "$mode" --out "$out" \
 		--timeout "$timeout" --interval 5 ||

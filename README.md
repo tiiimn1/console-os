@@ -5,19 +5,48 @@ living-room console: it boots straight into a fullscreen, controller-driven
 launcher and runs games through the open-source shadPS4 emulator.
 Users supply their own dumped games; nothing here helps obtain them.
 
-**Status: milestone 1** – the ISO boots (UEFI, UEFI with Secure Boot,
-legacy BIOS), logs in automatically as `player` and shows a fullscreen
-placeholder page in the `cage` kiosk compositor.
+**Status: milestone 2** – the ISO boots (UEFI, UEFI with Secure Boot,
+legacy BIOS), logs in automatically as `player` and shows the launcher
+fullscreen in the `cage` kiosk compositor. Starting games arrives with
+milestone 3.
 
 ## Download
 
-Every push to `main` runs the `build-iso` workflow. The ISO is a workflow
+The `build-iso` workflow runs for `v*` tags and when started by hand
+(`gh workflow run build-iso.yml`). The ISO is a workflow
 artifact (`console-os-iso`, kept 5 days); tagged versions (`v*`) attach it to
 a GitHub release. Write it to a USB stick with any raw image writer, e.g.:
 
 ```sh
 sudo dd if=console-os-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
+
+## Controls
+
+| Action | Keyboard | Controller |
+|--------|----------|------------|
+| Move | Arrow keys | D-pad, left stick |
+| Select | Enter, Space | South button |
+| Back | Esc, Backspace | East button |
+| Options (unused so far) | Tab | Start |
+| Home | H, Home | Mode / guide button |
+
+Shutting down and restarting go through `systemctl`; `polkitd` allows this for
+the user of the active local session, without sudo.
+
+## Launcher development
+
+Once per machine: `sudo scripts/setup-dev.sh`. Then, in `launcher/`:
+
+```sh
+npm ci
+npm run dev        # browser preview: http://localhost:5173/?demo
+npm test           # frontend logic tests
+(cd src-tauri && cargo test)
+```
+
+`?demo` fills the game row with invented titles. `scripts/build-launcher.sh`
+builds the release binary; the ISO build runs it automatically.
 
 ## Graphics hardware
 
@@ -100,9 +129,10 @@ syslinux) do not exist for arm64.
 
 `scripts/qemu_smoke.py` boots the ISO in QEMU (BIOS, UEFI or UEFI with
 Secure Boot using OVMF with Microsoft keys), takes screenshots via QMP
-`screendump` and passes once the UI is visible (screen mostly in the UI
-background colour, with text on it). CI uploads the final screenshot and the
-serial log as the `smoke-<mode>` artifacts.
+`screendump` and waits for the launcher (dark screen, amber focus ring, text).
+It then uses the keyboard to open Settings and the power menu, saves a
+screenshot of each, and expects "Shut down" to power the machine off. CI
+uploads the screenshots and serial log as the `smoke-<mode>` artifacts.
 
 ```sh
 python3 scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke
@@ -112,7 +142,7 @@ python3 scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out s
 
 ```
 iso/        live-build config (auto/, config/package-lists, hooks, includes.chroot)
-launcher/   Tauri app (milestone 2)
+launcher/   Tauri app (src/ frontend, src-tauri/ backend)
 scripts/    build + QEMU test helpers
 .github/workflows/build-iso.yml
 THIRD_PARTY.md

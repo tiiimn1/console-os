@@ -56,7 +56,7 @@ check_repo_location "$repo_root"
 check_free_space "$BUILD_WORK_DIR" 15
 check_free_space "$repo_root" 3
 check_windows_drive_space 15
-check_packages "${BUILD_PACKAGES[@]}"
+check_packages "${BUILD_PACKAGES[@]}" "${LAUNCHER_BUILD_PACKAGES[@]}"
 
 # Ask for the sudo password now, in the foreground.
 if ! sudo -n true 2>/dev/null; then

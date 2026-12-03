@@ -26,4 +26,7 @@ chown root:root /etc/sudoers.d/player
 chmod 0440 /etc/sudoers.d/player
 visudo -c -f /etc/sudoers.d/player
 
-chmod 0755 /usr/local/bin/console-session
+# Where users put their extracted games.
+install -d -o player -g player -m 0755 /home/player/games
+
+chmod 0755 /usr/local/bin/console-session /usr/local/bin/console-launcher

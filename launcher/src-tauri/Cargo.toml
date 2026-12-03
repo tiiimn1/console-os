@@ -2,7 +2,6 @@
 name = "console-launcher"
 version = "0.2.0"
 description = "Controller-driven launcher for the console ISO"
-license = "GPL-2.0-or-later"
 edition = "2021"
 publish = false
 

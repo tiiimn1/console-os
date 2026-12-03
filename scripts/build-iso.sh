@@ -55,11 +55,20 @@ export DEBIAN_FRONTEND=noninteractive
 
 # The CI container starts without any build tools. Local builds have them
 # already (build-local.sh checks), so the host system is left alone.
-missing="$(missing_packages "${BUILD_PACKAGES[@]}")"
+missing="$(missing_packages "${BUILD_PACKAGES[@]}" "${LAUNCHER_BUILD_PACKAGES[@]}")"
 if [ -n "$missing" ]; then
 	apt-get update
 	# shellcheck disable=SC2086 # one package name per word
 	apt-get install -y --no-install-recommends $missing
+fi
+
+# The launcher is built as the user who owns the checkout (the one who called
+# sudo), so that nothing in the repository ends up owned by root.
+if [ "${SUDO_UID:-0}" -ne 0 ]; then
+	home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+	runuser -u "$SUDO_USER" -- env HOME="$home" "$repo_root/scripts/build-launcher.sh"
+else
+	"$repo_root/scripts/build-launcher.sh"
 fi
 
 work="$BUILD_WORK_DIR"
@@ -73,6 +82,11 @@ flock -n 9 || die "another build is already using $work"
 rm -rf "$work/auto" "$work/config"
 cp -R "$repo_root/iso/auto" "$repo_root/iso/config" "$work/"
 chmod -R u=rwX,go=rX "$work/auto" "$work/config"
+install -D -m 0755 "$repo_root/out/console-launcher" \
+	"$work/config/includes.chroot/usr/local/bin/console-launcher"
+doc="$work/config/includes.chroot/usr/share/doc/console-launcher"
+mkdir -p "$doc"
+cp "$repo_root"/out/launcher-licenses/* "$doc/"
 chmod 0755 "$work"/auto/* "$work"/config/hooks/normal/*.hook.chroot \
 	"$work"/config/includes.chroot/usr/local/bin/*
 

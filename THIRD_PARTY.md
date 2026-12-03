@@ -23,9 +23,30 @@ Notable components:
 | live-build (build tool, not shipped) | Debian trixie `live-build` | GPL-3.0+ | https://salsa.debian.org/live-team/live-build |
 | live-boot | Debian trixie `live-boot` | GPL-3.0+ | https://salsa.debian.org/live-team/live-boot |
 | cage (kiosk compositor) | Debian trixie `cage` 0.2.0 | MIT | https://github.com/cage-kiosk/cage |
-| cog (placeholder web view, milestone 1 only) | Debian trixie `cog` 0.18 | MIT | https://github.com/Igalia/cog |
+| WebKitGTK (launcher web view) | Debian trixie `libwebkit2gtk-4.1-0` | LGPL-2.1+ and BSD | https://webkitgtk.org |
 | shim-signed / grub-efi-amd64-signed | Debian trixie | GPL-3.0+ (GRUB), BSD-2 (shim) | https://salsa.debian.org/efi-team/shim, https://salsa.debian.org/grub-team/grub |
 | firmware-amd-graphics / firmware-intel-graphics / firmware-nvidia-graphics (GPU firmware, no source code) | Debian trixie-backports `non-free-firmware` | proprietary, redistributable (see each package's `copyright` file) | https://salsa.debian.org/kernel-team/firmware-nonfree |
+
+## Compiled into the launcher
+
+`console-launcher` is built from `launcher/` in this repository. Its
+dependencies are pinned with checksums in `launcher/package-lock.json` and
+`launcher/src-tauri/Cargo.lock`. The direct ones:
+
+| Component | Version | License | Source |
+|-----------|---------|---------|--------|
+| Inter (UI font, via `@fontsource-variable/inter`) | 5.3.0 | OFL-1.1 | https://github.com/rsms/inter |
+| React, React DOM | 19.3.1 | MIT | https://github.com/facebook/react |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
+| tauri (crate) | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
+| gilrs (crate) | 0.11.2 | Apache-2.0 OR MIT | https://gitlab.com/gilrs-project/gilrs |
+| serde (crate) | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+
+The build uses Rust 1.100.1 (`launcher/src-tauri/rust-toolchain.toml`),
+downloaded and verified by rustup, and Node.js from Debian.
+
+Icons, background animation and UI sounds are original work in this
+repository.
 
 ## Binaries from outside Debian
 
