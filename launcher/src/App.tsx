@@ -20,6 +20,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { Background } from "./ui/Background";
 import { Dialog } from "./ui/Dialog";
 import { GameExitDialog } from "./ui/GameExitDialog";
+import { PlayingScreen } from "./ui/PlayingScreen";
 import { StatusBar } from "./ui/StatusBar";
 
 /** Browser preview only: `?screen=library` starts on that screen. */
@@ -36,7 +37,8 @@ export function App() {
   const [gpuWarning, setGpuWarning] = useState<string | null>(null);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
-  const [playing, setPlaying] = useState(false);
+  /** Title of the running game. */
+  const [playing, setPlaying] = useState<string | null>(null);
   const [gameExit, setGameExit] = useState<GameExit | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const close = () => setOpen(null);
@@ -71,20 +73,20 @@ export function App() {
 
   const launch = (game: Game) => {
     if (playing) return;
-    setPlaying(true);
+    setPlaying(game.title);
     launchGame(game, (exit) => {
-      setPlaying(false);
+      setPlaying(null);
       refreshGames();
       if (exit.crashed) setGameExit(exit);
     }).catch((error) => {
-      setPlaying(false);
+      setPlaying(null);
       setLaunchError(error instanceof Error ? error.message : String(error));
     });
   };
 
   // Nothing needs to move behind a running game.
   useEffect(() => {
-    document.body.classList.toggle("paused", playing);
+    document.body.classList.toggle("paused", playing !== null);
   }, [playing]);
 
   useEffect(() => {
@@ -118,6 +120,7 @@ export function App() {
       )}
       <StatusBar />
       {open === "power" && <PowerMenu onClose={close} />}
+      {playing !== null && <PlayingScreen title={playing} />}
       {gameExit && <GameExitDialog exit={gameExit} onClose={() => setGameExit(null)} />}
       {launchError && <LaunchErrorDialog message={launchError} onClose={() => setLaunchError(null)} />}
     </>

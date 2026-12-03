@@ -1,7 +1,9 @@
-//! Running a game: shadPS4 runs as a child process in its own process group
-//! while the launcher window is hidden. When it exits, the window comes back
-//! and the UI learns how the game ended, with the last lines of its log if it
-//! crashed. Holding the home button (controller) or the Home key (keyboard)
+//! Running a game: shadPS4 runs as a child process in its own process group.
+//! cage shows its window on top of the launcher and returns to the launcher
+//! when it closes; the launcher window itself is never hidden (unmapping and
+//! remapping it crashed cage 0.2 under VMware). Meanwhile the UI shows a
+//! "now playing" screen and ignores input, and afterwards it learns how the
+//! game ended, with the last lines of its log if it crashed. Holding the home button (controller) or the Home key (keyboard)
 //! for two seconds ends the game.
 //!
 //! shadPS4 0.21.0 CLI (src/main.cpp at the pinned tag):
@@ -221,23 +223,6 @@ fn emulator_for(title_id: Option<&str>) -> PathBuf {
     std::env::var_os("CONSOLE_EMULATOR").map_or_else(|| PathBuf::from(EMULATOR), PathBuf::from)
 }
 
-fn show_launcher(app: &AppHandle, visible: bool) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let result = if visible {
-        window.show().and_then(|()| window.set_focus())
-    } else {
-        window.hide()
-    };
-    if let Err(error) = result {
-        eprintln!(
-            "game: cannot {} the launcher window: {error}",
-            if visible { "show" } else { "hide" }
-        );
-    }
-}
-
 #[tauri::command]
 pub fn launch_game(app: AppHandle, id: String) -> Result<(), String> {
     let dir = library::games_dir();
@@ -283,6 +268,10 @@ pub fn launch_game(app: AppHandle, id: String) -> Result<(), String> {
     let child = Command::new(&emulator)
         .args(args)
         .current_dir(&work_dir)
+        // SDL3 picks X11 (Xwayland) on compositors without the Wayland fifo
+        // and commit-timing protocols, such as cage 0.2. Under VMware that
+        // broke on DMA-BUF import and took the session down with it.
+        .env("SDL_VIDEODRIVER", "wayland")
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(stderr)
@@ -304,7 +293,6 @@ pub fn launch_game(app: AppHandle, id: String) -> Result<(), String> {
     drop(running);
     eprintln!("game: started {id} ({}) as pid {pid}", emulator.display());
 
-    show_launcher(&app, false);
     let _ = app.emit("game-started", &id);
 
     let watcher = app.clone();
@@ -378,7 +366,6 @@ fn wait_for_exit(app: AppHandle, mut child: std::process::Child) {
     if let Some(dir) = run.log.parent() {
         prune_logs(dir, LOG_RUNS_KEPT);
     }
-    show_launcher(&app, true);
     let _ = app.emit("game-exited", exited);
 }
 

@@ -44,7 +44,7 @@ ul {
   stroke-linejoin: round;
 }
 
-/* While a game runs the launcher is hidden: stop all animations. */
+/* While a game runs, its window covers the launcher: stop all animations. */
 body.paused *,
 body.paused *::before,
 body.paused *::after {

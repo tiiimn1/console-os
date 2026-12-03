@@ -191,8 +191,8 @@ export interface GameExit {
 }
 
 /**
- * Start a game. The launcher window hides while it runs; `onExit` gets
- * called once it ended and the window is back.
+ * Start a game. Its window covers the launcher while it runs; `onExit`
+ * gets called once it ended.
  */
 export async function launchGame(game: Game, onExit: (exit: GameExit) => void): Promise<void> {
   if (!isTauri()) return simulateGame(game, onExit);

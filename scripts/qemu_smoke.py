@@ -11,7 +11,8 @@ With --games it first tests the game library (scripts/smoke_games.py): it
 plugs in a USB stick with two fake games, imports both from the Library,
 starts the first one with the real shadPS4 (which must fail and report it),
 then starts the second one, which runs a stand-in emulator (enabled for its
-title ID through QEMU's fw_cfg), and holds the Home key to end it.
+title ID through QEMU's fw_cfg): the "Now playing" screen must show until
+holding the Home key ends it.
 
 Usage:
   scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke/
@@ -203,9 +204,10 @@ def press(qmp, key, settle):
     time.sleep(settle)
 
 
-def screen_black(width, dark, accent, text):
-    """No launcher on screen: what cage shows while the stand-in game runs."""
-    return dark >= 0.98 and accent == 0 and text == 0
+def playing_screen(width, dark, accent, text):
+    """The launcher's "Now playing" screen: dark, some text, no accent colour.
+    The stand-in game opens no window, so this stays on screen while it runs."""
+    return width >= MIN_UI_WIDTH and dark >= 0.95 and accent == 0 and 0 < text < 0.05
 
 
 def drive_games(qmp, out, mode, settle):
@@ -272,11 +274,11 @@ def drive_games(qmp, out, mode, settle):
     press(qmp, "ret", settle)
     wait_for(ui_visible, "the launcher did not come back after the crash", settle * 6)
 
-    # The stand-in: the launcher must hide, then return after holding Home.
+    # The stand-in: the playing screen must show until Home is held.
     print("starting Smoke Test Hold with the stand-in emulator", flush=True)
     press(qmp, "right", settle)
     press(qmp, "ret", 1)
-    if wait_for(screen_black, "the launcher did not hide while the game ran", settle * 6):
+    if wait_for(playing_screen, "the playing screen did not show while the game ran", settle * 6):
         shot("game-running")
         print("holding Home for 3 s", flush=True)
         qmp.execute("send-key", keys=[{"type": "qcode", "data": "home"}], **{"hold-time": 3000})
