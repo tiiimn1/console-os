@@ -115,7 +115,8 @@ scripts/test-local.sh     # boot it in QEMU, screenshots in smoke/
   `scripts/build-local.sh --copy-only`.
 - `test-local.sh` tests BIOS, UEFI and UEFI with Secure Boot; name modes to
   run only some (`scripts/test-local.sh uefi bios`). It uses KVM when
-  `/dev/kvm` exists and TCG emulation otherwise.
+  `/dev/kvm` exists and TCG emulation otherwise. The Secure Boot mode always
+  uses TCG: its firmware hangs in GRUB under KVM nested in WSL2.
 
 ## Building in CI
 

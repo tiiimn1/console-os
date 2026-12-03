@@ -65,12 +65,20 @@ out="$repo_root/smoke"
 mkdir -p "$out"
 failed=()
 for mode in "${modes[@]}"; do
+	# Secure Boot firmware needs SMM, which hangs in GRUB under KVM nested in
+	# WSL2 (Hyper-V). Plain emulation works, as in CI; it only takes longer.
+	accel=auto
+	mode_timeout=$timeout
+	if [ "$mode" = uefi-secureboot ]; then
+		accel=tcg
+		mode_timeout=2400
+	fi
 	echo
 	echo "=== $mode ==="
 	rm -f "$out"/{screenshot,settings,power,shutdown,shutdown-failed}-"$mode".png "$out/serial-$mode.log"
 	python3 "$repo_root/scripts/qemu_smoke.py" \
 		--iso "$iso" --mode "$mode" --out "$out" \
-		--timeout "$timeout" --interval 5 ||
+		--accel "$accel" --timeout "$mode_timeout" --interval 5 ||
 		failed+=("$mode")
 done
 

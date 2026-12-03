@@ -67,7 +67,7 @@ def kvm_usable():
 
 
 def qemu_command(args, qmp_path, serial_path, workdir):
-    kvm = kvm_usable()
+    kvm = args.accel != "tcg" and kvm_usable()
     machine = "q35,smm=on" if args.mode == "uefi-secureboot" else "q35"
     cmd = [
         "qemu-system-x86_64",
@@ -223,6 +223,8 @@ def main():
     parser.add_argument("--out", required=True, help="directory for screenshot and logs")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds to wait for the UI")
     parser.add_argument("--interval", type=int, default=10, help="seconds between screenshots")
+    parser.add_argument("--accel", default="auto", choices=["auto", "tcg"],
+                        help="auto: KVM when usable; tcg: always emulate")
     parser.add_argument("--vga", default="std", choices=["std", "virtio"],
                         help="emulated graphics card")
     parser.add_argument("--memory", type=int, default=4096, help="guest RAM in MiB")
@@ -260,7 +262,7 @@ def main():
             matches = matches + 1 if ui_visible(width, dark, accent, text) else 0
             if matches >= STABLE_FRAMES:
                 print(f"UI visible after {elapsed}s", flush=True)
-                settle = 3 if kvm_usable() else 20
+                settle = 3 if args.accel != "tcg" and kvm_usable() else 20
                 # Let entry animations finish before the screenshot that counts.
                 time.sleep(settle)
                 qmp.execute("screendump", filename=png_path, format="png")
