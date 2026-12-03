@@ -4,7 +4,7 @@
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cancelSimulatedImport, demoDrives, demoGames, simulateImport } from "./demo";
+import { cancelSimulatedImport, demoDrives, demoGames, simulateGame, simulateImport } from "./demo";
 
 export interface Game {
   /** The folder name under ~/games. */
@@ -173,4 +173,37 @@ export function formatSize(bytes: number): string {
   const gib = 1024 ** 3;
   if (bytes >= gib) return `${(bytes / gib).toFixed(1)} GB`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+}
+
+export interface GameExit {
+  gameId: string;
+  title: string;
+  /** Ended by holding the home button. */
+  forced: boolean;
+  /** Ended on its own with an error. */
+  crashed: boolean;
+  /** "exit code 1", "signal 11 (SIGSEGV)". */
+  reason: string;
+  seconds: number;
+  logPath: string;
+  /** The last log lines, when it crashed. */
+  logTail: string[];
+}
+
+/**
+ * Start a game. The launcher window hides while it runs; `onExit` gets
+ * called once it ended and the window is back.
+ */
+export async function launchGame(game: Game, onExit: (exit: GameExit) => void): Promise<void> {
+  if (!isTauri()) return simulateGame(game, onExit);
+  const stop = subscribe<GameExit>("game-exited", (exit) => {
+    stop();
+    onExit(exit);
+  });
+  try {
+    await invoke("launch_game", { id: game.id });
+  } catch (error) {
+    stop();
+    throw error;
+  }
 }

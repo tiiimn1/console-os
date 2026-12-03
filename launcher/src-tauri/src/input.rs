@@ -11,6 +11,8 @@ use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::game::Games;
+
 const REPEAT_DELAY: Duration = Duration::from_millis(300);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(90);
 /// The stick has to travel this far to count, and come back this far to stop.
@@ -127,6 +129,10 @@ impl Repeater {
 }
 
 fn emit(app: &AppHandle, action: Action, repeat: bool) {
+    // While a game runs, the hidden launcher must not react to its input.
+    if app.state::<Games>().is_running() {
+        return;
+    }
     if let Err(error) = app.emit("input-action", InputEvent { action, repeat }) {
         eprintln!("cannot send input to the UI: {error}");
     }
@@ -164,12 +170,22 @@ fn run(app: AppHandle) {
             let now = Instant::now();
             match event.event {
                 EventType::ButtonPressed(button, _) => {
+                    if button == Button::Mode {
+                        app.state::<Games>()
+                            .pad_home_down
+                            .store(true, Ordering::Relaxed);
+                    }
                     if let Some(action) = button_action(button) {
                         repeater.press(id, action, now);
                         emit(&app, action, false);
                     }
                 }
                 EventType::ButtonReleased(button, _) => {
+                    if button == Button::Mode {
+                        app.state::<Games>()
+                            .pad_home_down
+                            .store(false, Ordering::Relaxed);
+                    }
                     if let Some(action) = button_action(button) {
                         repeater.release(id, action);
                     }

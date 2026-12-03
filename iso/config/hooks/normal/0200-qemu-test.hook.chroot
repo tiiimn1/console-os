@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enable the QEMU smoke test switches (no effect outside QEMU).
+set -e
+systemctl enable console-os-qemu-test.service

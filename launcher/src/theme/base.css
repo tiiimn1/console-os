@@ -43,3 +43,10 @@ ul {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* While a game runs the launcher is hidden: stop all animations. */
+body.paused *,
+body.paused *::before,
+body.paused *::after {
+  animation-play-state: paused !important;
+}

@@ -139,7 +139,7 @@
   left: 8rem;
   bottom: 2.75rem;
   min-height: 1.35em;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .home__warning {
@@ -192,8 +192,4 @@
   from {
     opacity: 0;
   }
-}
-
-.notice--hint {
-  color: var(--muted);
 }

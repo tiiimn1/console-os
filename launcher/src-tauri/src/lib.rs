@@ -1,3 +1,4 @@
+mod game;
 mod import;
 mod input;
 mod library;
@@ -11,6 +12,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(input::Controllers::default())
         .manage(usb::Drives::default())
+        .manage(game::Games::default())
         .manage(import::Importer::default())
         .register_asynchronous_uri_scheme_protocol(library::SCHEME, |_ctx, request, responder| {
             // File reads stay off the main thread.
@@ -22,6 +24,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            game::launch_game,
             import::import_game,
             import::cancel_import,
             library::games,

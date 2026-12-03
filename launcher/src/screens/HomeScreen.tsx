@@ -15,12 +15,12 @@ const functionLabels: Record<HomeFunction, string> = {
 };
 
 const emptyTile: Game = { id: "empty", title: "No games yet" };
-const NOTICE_MS = 3000;
 
 interface Props {
   games: Game[];
   active: boolean;
   onOpen: (target: HomeFunction) => void;
+  onLaunch: (game: Game) => void;
   /** Shown at the top, e.g. when games cannot run on this GPU. */
   warning?: string | null;
   /** A line at the bottom while nothing else is said there. */
@@ -29,10 +29,9 @@ interface Props {
   focusRequest?: { id: string } | null;
 }
 
-export function HomeScreen({ games, active, onOpen, warning, hint, focusRequest }: Props) {
+export function HomeScreen({ games, active, onOpen, onLaunch, warning, hint, focusRequest }: Props) {
   const tiles = games.length ? games : [emptyTile];
   const [focus, setFocus] = useState(initialFocus);
-  const [notice, setNotice] = useState("");
   // The ref is current immediately, even for two inputs within one frame.
   const focusRef = useRef(focus);
 
@@ -53,18 +52,12 @@ export function HomeScreen({ games, active, onOpen, warning, hint, focusRequest 
     setFocus(next);
   }, [games, focusRequest]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   useActions(({ action }) => {
     const current = focusRef.current;
     if (action === "confirm") {
       playSound("confirm");
       if (current.zone === "functions") onOpen(FUNCTIONS[current.func]);
-      else if (games.length) setNotice("Starting games arrives with the emulator integration.");
+      else if (games.length) onLaunch(games[current.game]);
       else onOpen("library");
       return;
     }
@@ -73,7 +66,6 @@ export function HomeScreen({ games, active, onOpen, warning, hint, focusRequest 
     focusRef.current = next;
     setFocus(next);
     if (games.length) focusedId.current = games[next.game].id;
-    setNotice("");
     playSound(action === "back" ? "back" : "move");
   }, active);
 
@@ -121,8 +113,8 @@ export function HomeScreen({ games, active, onOpen, warning, hint, focusRequest 
         </div>
       </section>
 
-      <p className={notice ? "notice" : "notice notice--hint"} role="status">
-        {notice || hint}
+      <p className="notice" role="status">
+        {hint}
       </p>
       <HintBar hints={[{ key: "Enter", button: "south", label: "Select" }]} />
     </main>

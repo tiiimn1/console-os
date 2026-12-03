@@ -1,0 +1,11 @@
+#!/bin/sh
+# Turn on smoke test switches that QEMU passes through fw_cfg:
+#   -fw_cfg name=opt/console-os/test-stub-title,string=<TITLE ID>
+# makes the launcher run /usr/lib/console-os/test-emulator for that game.
+# Real hardware has no fw_cfg, so nothing happens there.
+modprobe -q qemu_fw_cfg 2>/dev/null || true
+src=/sys/firmware/qemu_fw_cfg/by_name/opt/console-os/test-stub-title/raw
+[ -r "$src" ] || exit 0
+install -d -m 0755 /run/console-os
+head -c 32 "$src" | tr -cd 'A-Z0-9' >/run/console-os/test-stub-title
+logger -t console-os-qemu-test "test emulator enabled for title ID $(cat /run/console-os/test-stub-title)"

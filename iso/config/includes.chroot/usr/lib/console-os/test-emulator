@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for shadPS4, for the QEMU smoke test only: QEMU has no GPU that
+# could run a game, but the launcher's process handling (hide, wait, force
+# quit, come back) still needs testing. The launcher runs this instead of
+# shadPS4 only for the one title ID named by QEMU's fw_cfg entry
+# opt/console-os/test-stub-title (see qemu-test-switches); on real hardware
+# it is never used.
+echo "test-emulator: started with: $*"
+echo "test-emulator: running until stopped"
+trap 'echo "test-emulator: stopped by SIGTERM"; exit 0' TERM
+while :; do
+	sleep 1
+done

@@ -5,16 +5,21 @@ import {
   getSystemInfo,
   getUsbDrives,
   getVulkanInfo,
+  launchGame,
   onUsbDrives,
+  type GameExit,
   type Drive,
   type Game,
 } from "./backend/api";
+import { useActions } from "./input/InputProvider";
 import { FUNCTIONS, type HomeFunction } from "./screens/homeModel";
 import { HomeScreen } from "./screens/HomeScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { PowerMenu } from "./screens/PowerMenu";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { Background } from "./ui/Background";
+import { Dialog } from "./ui/Dialog";
+import { GameExitDialog } from "./ui/GameExitDialog";
 import { StatusBar } from "./ui/StatusBar";
 
 /** Browser preview only: `?screen=library` starts on that screen. */
@@ -31,6 +36,9 @@ export function App() {
   const [gpuWarning, setGpuWarning] = useState<string | null>(null);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [gameExit, setGameExit] = useState<GameExit | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const close = () => setOpen(null);
   const homeVisible = open === null || open === "power";
 
@@ -61,7 +69,23 @@ export function App() {
     [refreshGames],
   );
 
-  const launch = (game: Game) => console.info("launch", game.id);
+  const launch = (game: Game) => {
+    if (playing) return;
+    setPlaying(true);
+    launchGame(game, (exit) => {
+      setPlaying(false);
+      refreshGames();
+      if (exit.crashed) setGameExit(exit);
+    }).catch((error) => {
+      setPlaying(false);
+      setLaunchError(error instanceof Error ? error.message : String(error));
+    });
+  };
+
+  // Nothing needs to move behind a running game.
+  useEffect(() => {
+    document.body.classList.toggle("paused", playing);
+  }, [playing]);
 
   useEffect(() => {
     // Without GPU rendering a moving background costs too much CPU.
@@ -83,6 +107,7 @@ export function App() {
         games={games}
         active={homeVisible}
         onOpen={setOpen}
+        onLaunch={launch}
         warning={gpuWarning}
         hint={usbHint}
         focusRequest={focusRequest}
@@ -93,6 +118,19 @@ export function App() {
       )}
       <StatusBar />
       {open === "power" && <PowerMenu onClose={close} />}
+      {gameExit && <GameExitDialog exit={gameExit} onClose={() => setGameExit(null)} />}
+      {launchError && <LaunchErrorDialog message={launchError} onClose={() => setLaunchError(null)} />}
     </>
+  );
+}
+
+function LaunchErrorDialog({ message, onClose }: { message: string; onClose: () => void }) {
+  useActions(({ action }) => {
+    if (action === "confirm" || action === "back" || action === "home") onClose();
+  });
+  return (
+    <Dialog title="The game could not start" tone="danger" hints={[{ key: "Enter", button: "south", label: "OK" }]}>
+      <p>{message}</p>
+    </Dialog>
   );
 }

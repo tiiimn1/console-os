@@ -1,0 +1,12 @@
+[Unit]
+Description=Smoke test switches passed by QEMU
+Documentation=file:/usr/lib/console-os/qemu-test-switches
+ConditionVirtualization=vm
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/console-os/qemu-test-switches
+
+[Install]
+WantedBy=multi-user.target

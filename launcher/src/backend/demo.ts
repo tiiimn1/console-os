@@ -1,5 +1,5 @@
 /** Invented titles with generated art, for judging the layout. */
-import type { Drive, Game, ImportCallbacks, UsbGame } from "./api";
+import type { Drive, Game, GameExit, ImportCallbacks, UsbGame } from "./api";
 
 function art(from: string, to: string, shape: string): string {
   const svg =
@@ -66,4 +66,26 @@ export function simulateImport(game: UsbGame, { onProgress, onFinished }: Import
     }
   }, 150);
   return () => clearInterval(timer);
+}
+
+/** The browser cannot run games: pretend this one crashed at once. */
+export async function simulateGame(game: Game, onExit: (exit: GameExit) => void): Promise<void> {
+  setTimeout(
+    () =>
+      onExit({
+        gameId: game.id,
+        title: game.title,
+        forced: false,
+        crashed: true,
+        reason: "exit code 1",
+        seconds: 0,
+        logPath: `/home/player/.local/share/console-os/logs/${game.id}/20261203-120000.log`,
+        logTail: [
+          "[Debug] <Info> emulator.cpp:Run: Starting shadPS4 (browser preview)",
+          "[Render.Vulkan] <Error> instance.cpp: No suitable Vulkan device found",
+          "[Debug] <Critical> emulator.cpp:Run: This is a simulated crash.",
+        ],
+      }),
+    300,
+  );
 }
