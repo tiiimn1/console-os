@@ -49,8 +49,11 @@ log to the first serial port (`ttyS0`, 115200 baud).
 
 ## Building
 
-ISO builds run in GitHub Actions (`.github/workflows/build-iso.yml`), not on
-macOS. On any Linux machine with Docker the same build is:
+ISO builds run in GitHub Actions (`.github/workflows/build-iso.yml`). Do not
+build on an Apple Silicon Mac: Docker there runs arm64 images, and the x86
+boot loader packages (GRUB for BIOS/UEFI, syslinux) do not exist for arm64,
+so `scripts/build-iso.sh` stops with an error. On an x86_64 Linux machine
+with Docker the same build is:
 
 ```sh
 docker run --rm --privileged -v "$PWD:/src" -w /src debian:trixie scripts/build-iso.sh
