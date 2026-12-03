@@ -2,7 +2,7 @@
 # Starts the fullscreen kiosk session: cage (Wayland kiosk compositor)
 # running the launcher.
 #
-# Output goes to the journal: journalctl -t console-session
+# Logs: journalctl -t console-session (cage) and -t console-launcher.
 # If the session ends, the last messages are also shown on the screen.
 
 # Without a GPU render node (e.g. QEMU with -vga std) wlroots' GL renderer
@@ -12,19 +12,51 @@ if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
 	# WebKitGTK cannot share GPU buffers without one either.
 	export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
-export GDK_BACKEND=wayland
 export WLR_NO_HARDWARE_CURSORS=1
+export GDK_BACKEND=wayland
 
-# cage options: -d no client decorations, -s allow VT switching (Ctrl+Alt+Fn).
-systemd-cat --identifier=console-session -- \
-	cage -d -s -- /usr/local/bin/console-launcher
-status=$?
+# A launcher that dies this soon after starting is taken as a rendering
+# problem with this graphics driver, not as a crash.
+EARLY_EXIT_SECONDS=30
+
+# run_session <rendering mode>
+# Modes, from best to safest:
+#   gpu       WebKit's default: GPU rendering, buffers shared via DMA-BUF.
+#   no-dmabuf GPU rendering without DMA-BUF buffer sharing. Some drivers
+#             (seen with VMware's vmwgfx) end GTK with a Wayland protocol
+#             error in the default mode.
+#   software  CPU rendering only.
+run_session() {
+	mode="$1"
+	set --
+	case "$mode" in
+	no-dmabuf) set -- WEBKIT_DISABLE_DMABUF_RENDERER=1 ;;
+	software) set -- WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 ;;
+	esac
+	echo "starting the launcher, rendering mode: $mode" | systemd-cat --identifier=console-session
+	# cage -d: no client decorations, -s: allow VT switching (Ctrl+Alt+Fn).
+	# cage exits with the launcher's exit status.
+	systemd-cat --identifier=console-session -- \
+		cage -d -s -- \
+		systemd-cat --identifier=console-launcher -- \
+		env CONSOLE_RENDERING="$mode" "$@" /usr/local/bin/console-launcher
+}
+
+for mode in gpu no-dmabuf software; do
+	started=$(date +%s)
+	run_session "$mode"
+	status=$?
+	ran=$(($(date +%s) - started))
+	[ "$ran" -lt "$EARLY_EXIT_SECONDS" ] || break
+	echo "the launcher stopped after ${ran}s (exit status $status) in mode $mode" |
+		systemd-cat --identifier=console-session --priority=warning
+done
 
 # A kiosk session should never end. Say why on screen instead of leaving a
 # blank console, then return so that getty logs in again and retries.
 echo
 echo "The console UI stopped (exit status $status). Last messages:"
-sudo journalctl -b -t console-session --no-pager -o cat -n 15
+sudo journalctl -b -t console-session -t console-launcher --no-pager -o short-monotonic -n 30
 echo
 echo "Display devices:"
 ls /dev/dri 2>/dev/null || echo "none (no kernel display driver loaded)"

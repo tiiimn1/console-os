@@ -51,6 +51,11 @@ fn has_render_node() -> bool {
     })
 }
 
+/// console-session falls back to CPU rendering when the GPU path fails.
+fn software_fallback() -> bool {
+    std::env::var("CONSOLE_RENDERING").is_ok_and(|mode| mode == "software")
+}
+
 /// True when any interface other than loopback has a link.
 fn network_up() -> bool {
     fs::read_dir("/sys/class/net").is_ok_and(|entries| {
@@ -72,7 +77,7 @@ pub fn system_info() -> SystemInfo {
         hostname: read("/proc/sys/kernel/hostname").trim().to_string(),
         cpu: field(&read("/proc/cpuinfo"), "model name", ':').unwrap_or_else(unknown),
         memory: memory(&read("/proc/meminfo")).unwrap_or_else(unknown),
-        gpu_rendering: has_render_node(),
+        gpu_rendering: has_render_node() && !software_fallback(),
     }
 }
 
