@@ -1,0 +1,25 @@
+.screen {
+  position: absolute;
+  inset: 0;
+  animation: screen-in var(--t-screen) var(--ease);
+}
+
+.screen--hidden {
+  visibility: hidden;
+  animation: none;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.screen__title {
+  position: absolute;
+  top: 3.25rem;
+  left: 8rem;
+  font-size: 2.75rem;
+  font-weight: 600;
+}

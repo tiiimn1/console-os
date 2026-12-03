@@ -1,0 +1,28 @@
+.status {
+  position: absolute;
+  top: 3rem;
+  right: 6rem;
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  font-size: 1.75rem;
+}
+
+.status__item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.status__item--off {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.status__clock {
+  min-width: 4.6rem;
+  font-size: 2rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

@@ -1,0 +1,63 @@
+.hints {
+  position: absolute;
+  right: 6rem;
+  bottom: 2.75rem;
+  display: flex;
+  gap: 2.5rem;
+  color: var(--muted);
+  font-size: 1.25rem;
+}
+
+.hints__item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.hints kbd {
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* Four dots in a diamond, the one meant filled in. */
+.face {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.face i {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.face__north {
+  top: 0;
+  left: 0.5rem;
+}
+
+.face__south {
+  bottom: 0;
+  left: 0.5rem;
+}
+
+.face__west {
+  top: 0.5rem;
+  left: 0;
+}
+
+.face__east {
+  top: 0.5rem;
+  right: 0;
+}
+
+.face--south .face__south,
+.face--east .face__east {
+  background: var(--text);
+}

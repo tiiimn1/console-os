@@ -1,0 +1,23 @@
+/** Invented titles with generated art, for judging the layout. */
+import type { Game } from "./api";
+
+function art(from: string, to: string, shape: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">` +
+    `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>` +
+    `<rect width="240" height="240" fill="url(#g)"/>${shape}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const soft = `fill="#fff" fill-opacity="0.22"`;
+
+export const demoGames: Game[] = [
+  { id: "orbit", title: "Hollow Orbit", icon: art("#3b2d5e", "#b0546b", `<circle cx="150" cy="95" r="62" ${soft}/>`) },
+  { id: "tides", title: "Paper Tides", icon: art("#14464a", "#4fa391", `<path d="M0 170q60-50 120 0t120 0v70H0z" ${soft}/>`) },
+  { id: "ember", title: "Ember Courier", icon: art("#5a2a14", "#e09a45", `<path d="M120 40l60 160H60z" ${soft}/>`) },
+  { id: "garden", title: "Clockwork Garden", icon: art("#23361f", "#8ba35a", `<rect x="62" y="62" width="116" height="116" rx="30" ${soft}/>`) },
+  { id: "signal", title: "Last Signal North", icon: art("#1d2b45", "#6c86ac", `<path d="M30 200L100 70l40 70 25-35 45 95z" ${soft}/>`) },
+  { id: "kiln", title: "Kiln & Compass", icon: art("#4a1f2c", "#c06a52", `<circle cx="120" cy="120" r="70" fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="18"/>`) },
+  { id: "moss", title: "Mosslight", icon: art("#0f2f33", "#6e9c6a", `<circle cx="80" cy="150" r="38" ${soft}/><circle cx="165" cy="85" r="24" ${soft}/>`) },
+];
