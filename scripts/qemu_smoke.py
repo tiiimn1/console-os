@@ -34,6 +34,12 @@ MIN_DARK_RATIO = 0.60
 MIN_ACCENT_RATIO = 0.0005
 MIN_TEXT_RATIO = 0.0005  # some bright text is visible...
 MAX_TEXT_RATIO = 0.20    # ...but the screen is not mostly white
+# Boot menus and the text console use 800x600 or less; the kiosk session uses
+# the display's preferred mode.
+MIN_UI_WIDTH = 1024
+# The UI must match this many screenshots in a row: a single frame of a boot
+# menu can look similar.
+STABLE_FRAMES = 3
 
 OVMF_CANDIDATES = {
     "uefi": (
@@ -73,7 +79,7 @@ def qemu_command(args, qmp_path, serial_path, workdir):
         "-smp", "2",
         "-cdrom", args.iso,
         "-boot", "d",
-        "-vga", "std",
+        "-vga", args.vga,
         "-display", "none",
         "-nic", "user,model=e1000",
         "-serial", f"file:{serial_path}",
@@ -171,8 +177,8 @@ def analyse(ppm_path):
     return width, height, dark / total, accent / total, text / total
 
 
-def ui_visible(dark, accent, text):
-    return (dark >= MIN_DARK_RATIO and accent >= MIN_ACCENT_RATIO
+def ui_visible(width, dark, accent, text):
+    return (width >= MIN_UI_WIDTH and dark >= MIN_DARK_RATIO and accent >= MIN_ACCENT_RATIO
             and MIN_TEXT_RATIO <= text <= MAX_TEXT_RATIO)
 
 
@@ -217,6 +223,8 @@ def main():
     parser.add_argument("--out", required=True, help="directory for screenshot and logs")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds to wait for the UI")
     parser.add_argument("--interval", type=int, default=10, help="seconds between screenshots")
+    parser.add_argument("--vga", default="std", choices=["std", "virtio"],
+                        help="emulated graphics card")
     parser.add_argument("--memory", type=int, default=4096, help="guest RAM in MiB")
     args = parser.parse_args()
 
@@ -233,6 +241,7 @@ def main():
     print("starting:", " ".join(cmd), flush=True)
     qemu = subprocess.Popen(cmd)
     passed = False
+    matches = 0
     try:
         qmp = QMP(qmp_path)
         start = time.time()
@@ -248,7 +257,8 @@ def main():
                   f"accent={accent:.4f} text={text:.4f}", flush=True)
             # Keep a PNG of the latest frame so a failed run still shows something.
             qmp.execute("screendump", filename=png_path, format="png")
-            if ui_visible(dark, accent, text):
+            matches = matches + 1 if ui_visible(width, dark, accent, text) else 0
+            if matches >= STABLE_FRAMES:
                 print(f"UI visible after {elapsed}s", flush=True)
                 settle = 3 if kvm_usable() else 20
                 # Let entry animations finish before the screenshot that counts.
