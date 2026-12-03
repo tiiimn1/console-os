@@ -78,6 +78,10 @@ README.md
 - `build-iso.yml`: builds the launcher (Linux amd64 release), installs it
   into the chroot, builds the ISO, uploads it as an artifact (short
   retention) and attaches it to a GitHub release on tags.
+- Triggers: pushed tags `v*` (release builds) and `workflow_dispatch` (manual
+  start from the Actions tab or `gh workflow run build-iso.yml`). It does not
+  run on every push or on pull requests. A concurrency group cancels an older
+  run for the same ref when a new one starts.
 - Smoke test job: boot the ISO in QEMU with OVMF (no KVM needed, it is slow,
   that is fine), wait for the launcher, take a screenshot via QMP
   `screendump`, upload the PNG as an artifact. A build only counts as green
