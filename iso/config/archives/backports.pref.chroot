@@ -1,6 +1,6 @@
 # Take only the graphics stack from trixie-backports: GeForce RTX 50 series
 # cards need a newer kernel, Mesa and firmware than trixie ships. Everything
 # else stays on stable.
-Package: src:linux src:linux-signed-amd64 src:firmware-nonfree src:mesa src:libdrm
+Package: src:linux src:linux-signed-amd64 src:linux-base src:firmware-nonfree src:mesa src:libdrm
 Pin: release n=trixie-backports
 Pin-Priority: 990
