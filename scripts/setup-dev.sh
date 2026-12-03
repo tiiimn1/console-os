@@ -5,7 +5,7 @@
 # Usage: sudo scripts/setup-dev.sh
 #
 # This does not install a Rust toolchain: rustup fetches the version pinned in
-# launcher/src-tauri/rust-toolchain.toml for your user, without root.
+# launcher/rust-toolchain.toml for your user, without root.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"

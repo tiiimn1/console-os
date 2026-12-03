@@ -42,7 +42,7 @@ dependencies are pinned with checksums in `launcher/package-lock.json` and
 | gilrs (crate) | 0.11.2 | Apache-2.0 OR MIT | https://gitlab.com/gilrs-project/gilrs |
 | serde (crate) | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
 
-The build uses Rust 1.100.1 (`launcher/src-tauri/rust-toolchain.toml`),
+The build uses Rust 1.100.1 (`launcher/rust-toolchain.toml`),
 downloaded and verified by rustup, and Node.js from Debian.
 
 Icons, background animation and UI sounds are original work in this
