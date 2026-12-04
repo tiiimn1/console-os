@@ -33,6 +33,8 @@ export interface Status {
 }
 
 export interface VulkanDevice {
+  /** `vendor:device` PCI IDs in hex, e.g. "10de:2c05". */
+  id: string;
   name: string;
   /** "discrete", "integrated", "virtual", "cpu" or "other". */
   kind: string;
@@ -42,6 +44,11 @@ export interface VulkanDevice {
 }
 
 export interface VulkanInfo {
+  /** Every Vulkan device. */
+  devices: VulkanDevice[];
+  /** The GPU chosen for games in Settings; null for automatic. */
+  selected: string | null;
+  /** The device games run on. */
   device: VulkanDevice | null;
   /** A GPU with Vulkan 1.3 or newer: games can run. */
   ready: boolean;
@@ -73,13 +80,23 @@ export async function getSystemInfo(): Promise<SystemInfo> {
 export async function getVulkanInfo(): Promise<VulkanInfo> {
   if (isTauri()) return invoke<VulkanInfo>("vulkan_info");
   if (new URLSearchParams(window.location.search).has("novulkan")) {
-    return { device: null, ready: false, problem: "Browser preview: no Vulkan driver (?novulkan)." };
+    return { devices: [], selected: null, device: null, ready: false, problem: "Browser preview: no Vulkan driver (?novulkan)." };
   }
-  return {
-    device: { name: "Browser preview GPU", kind: "discrete", driver: "-", driverInfo: "-", apiVersion: "1.3.0" },
-    ready: true,
-    problem: null,
-  };
+  const devices = previewDevices;
+  const device = devices.find((d) => d.id === previewGpu) ?? devices[0];
+  return { devices, selected: previewGpu, device, ready: true, problem: null };
+}
+
+const previewDevices: VulkanDevice[] = [
+  { id: "10de:2c05", name: "Preview dedicated GPU", kind: "discrete", driver: "nvk", driverInfo: "Mesa", apiVersion: "1.4.0" },
+  { id: "1002:164e", name: "Preview integrated GPU", kind: "integrated", driver: "radv", driverInfo: "Mesa", apiVersion: "1.4.0" },
+];
+let previewGpu: string | null = null;
+
+/** The GPU games run on: a device id, or null to let shadPS4 choose. */
+export async function setGameGpu(id: string | null): Promise<void> {
+  if (isTauri()) return invoke("set_game_gpu", { id });
+  previewGpu = id;
 }
 
 export async function getStatus(): Promise<Status> {

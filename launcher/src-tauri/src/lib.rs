@@ -4,6 +4,7 @@ mod input;
 mod library;
 mod logs;
 mod power;
+mod settings;
 mod sfo;
 mod system;
 mod usb;
@@ -31,6 +32,7 @@ pub fn run() {
             library::games,
             logs::export_logs,
             power::power,
+            settings::set_game_gpu,
             system::system_info,
             system::status,
             usb::usb_drives,

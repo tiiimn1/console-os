@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::settings;
+
 /// A broken driver can hang while probing; the UI must not wait forever.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const REQUIRED: (u32, u32) = (1, 3);
@@ -16,6 +18,9 @@ const REQUIRED: (u32, u32) = (1, 3);
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
+    /// `vendor:device` PCI IDs in hex, e.g. `10de:2c05`: the form
+    /// MESA_VK_DEVICE_SELECT takes.
+    pub id: String,
     pub name: String,
     /// "discrete", "integrated", "virtual", "cpu" or "other".
     pub kind: String,
@@ -27,7 +32,11 @@ pub struct Device {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VulkanInfo {
-    /// The device games will most likely run on, if there is any.
+    /// Every Vulkan device, in vulkaninfo's order.
+    pub devices: Vec<Device>,
+    /// The device chosen for games in Settings, if any (and present).
+    pub selected: Option<String>,
+    /// The device games will run on: the chosen one, else the most capable.
     pub device: Option<Device>,
     /// True when `device` is a GPU with at least Vulkan 1.3.
     pub ready: bool,
@@ -62,9 +71,20 @@ fn major_minor(version: &str) -> Option<(u32, u32)> {
 }
 
 /// The devices of the "Devices:" section, in the order vulkaninfo lists them.
+fn parse_hex(value: &str) -> Option<u32> {
+    u32::from_str_radix(value.trim().trim_start_matches("0x"), 16).ok()
+}
+
 pub fn parse_summary(text: &str) -> Vec<Device> {
     let mut devices = Vec::new();
     let mut current: Option<Device> = None;
+    let (mut vendor, mut device_id): (Option<u32>, Option<u32>) = (None, None);
+    let finish = |device: Option<Device>, vendor: Option<u32>, device_id: Option<u32>| {
+        device.map(|mut device| {
+            device.id = format!("{:04x}:{:04x}", vendor.unwrap_or(0), device_id.unwrap_or(0));
+            device
+        })
+    };
     for line in text.lines() {
         let trimmed = line.trim();
         // "GPU0:", "GPU1:" start a device.
@@ -74,8 +94,9 @@ pub fn parse_summary(text: &str) -> Vec<Device> {
                 .chars()
                 .all(|c| c.is_ascii_digit())
         {
-            devices.extend(current.take());
+            devices.extend(finish(current.take(), vendor, device_id));
             current = Some(Device::default());
+            (vendor, device_id) = (None, None);
             continue;
         }
         let Some(device) = current.as_mut() else {
@@ -91,10 +112,12 @@ pub fn parse_summary(text: &str) -> Vec<Device> {
             "driverName" => device.driver = value,
             "driverInfo" => device.driver_info = value,
             "apiVersion" => device.api_version = version_text(&value),
+            "vendorID" => vendor = parse_hex(&value),
+            "deviceID" => device_id = parse_hex(&value),
             _ => {}
         }
     }
-    devices.extend(current);
+    devices.extend(finish(current, vendor, device_id));
     devices
 }
 
@@ -108,8 +131,13 @@ fn rank(device: &Device) -> u8 {
     }
 }
 
-pub fn assess(devices: Vec<Device>) -> VulkanInfo {
-    let device = devices.into_iter().min_by_key(rank);
+/// `selected`: the game GPU chosen in Settings; ignored if not present.
+pub fn assess(devices: Vec<Device>, selected: Option<&str>) -> VulkanInfo {
+    let chosen = selected
+        .and_then(|id| devices.iter().find(|d| d.id == id))
+        .cloned();
+    let selected = chosen.as_ref().map(|d| d.id.clone());
+    let device = chosen.or_else(|| devices.iter().min_by_key(|d| rank(d)).cloned());
     let problem = match &device {
         None => Some("No Vulkan graphics driver found. Games cannot start.".to_string()),
         Some(d) if d.kind == "cpu" => Some(
@@ -124,6 +152,8 @@ pub fn assess(devices: Vec<Device>) -> VulkanInfo {
     };
     VulkanInfo {
         ready: problem.is_none(),
+        devices,
+        selected,
         device,
         problem,
     }
@@ -157,24 +187,33 @@ fn run_vulkaninfo() -> Result<String, String> {
         .map_err(|_| "vulkaninfo output unreadable".to_string())
 }
 
+static DEVICES: OnceLock<Vec<Device>> = OnceLock::new();
+
 /// Probed once per launcher start: GPUs do not come and go.
-pub fn info() -> VulkanInfo {
-    static INFO: OnceLock<VulkanInfo> = OnceLock::new();
-    INFO.get_or_init(|| match run_vulkaninfo() {
-        Ok(text) => assess(parse_summary(&text)),
+fn devices() -> &'static [Device] {
+    DEVICES.get_or_init(|| match run_vulkaninfo() {
+        Ok(text) => parse_summary(&text),
         Err(error) => {
             eprintln!("vulkan: {error}");
-            assess(Vec::new())
+            Vec::new()
         }
     })
-    .clone()
+}
+
+/// Devices if they were probed already; never waits for vulkaninfo.
+pub fn probed_devices() -> Option<&'static [Device]> {
+    DEVICES.get().map(Vec::as_slice)
+}
+
+pub fn info() -> VulkanInfo {
+    assess(devices().to_vec(), settings::load().game_gpu.as_deref())
 }
 
 #[tauri::command]
 pub async fn vulkan_info() -> VulkanInfo {
     tauri::async_runtime::spawn_blocking(info)
         .await
-        .unwrap_or_else(|_| assess(Vec::new()))
+        .unwrap_or_else(|_| assess(Vec::new(), None))
 }
 
 #[cfg(test)]
@@ -194,6 +233,7 @@ GPU0:
 \tapiVersion         = 1.4.305
 \tdriverVersion      = 25.0.7
 \tvendorID           = 0x1002
+\tdeviceID           = 0x164e
 \tdeviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
 \tdeviceName         = AMD Radeon Graphics (RADV RENOIR)
 \tdriverID           = DRIVER_ID_MESA_RADV
@@ -201,6 +241,8 @@ GPU0:
 \tdriverInfo         = Mesa 25.0.7
 GPU1:
 \tapiVersion         = 4206847 (1.3.255)
+\tvendorID           = 0x10005
+\tdeviceID           = 0x0000
 \tdeviceType         = PHYSICAL_DEVICE_TYPE_CPU
 \tdeviceName         = llvmpipe (LLVM 19.1.7, 256 bits)
 \tdriverName         = llvmpipe
@@ -217,11 +259,25 @@ GPU1:
         assert_eq!(devices[0].api_version, "1.4.305");
         assert_eq!(devices[1].kind, "cpu");
         assert_eq!(devices[1].api_version, "1.3.255");
+        assert_eq!(devices[0].id, "1002:164e");
+        assert_eq!(devices[1].id, "10005:0000");
+    }
+
+    #[test]
+    fn a_chosen_device_wins_when_present() {
+        let info = assess(parse_summary(SUMMARY), Some("10005:0000"));
+        assert_eq!(info.selected.as_deref(), Some("10005:0000"));
+        assert_eq!(info.device.unwrap().kind, "cpu");
+        assert!(!info.ready);
+        let info = assess(parse_summary(SUMMARY), Some("10de:2c05"));
+        assert_eq!(info.selected, None);
+        assert_eq!(info.device.unwrap().driver, "radv");
+        assert_eq!(info.devices.len(), 2);
     }
 
     #[test]
     fn prefers_a_gpu_over_the_cpu_driver() {
-        let info = assess(parse_summary(SUMMARY));
+        let info = assess(parse_summary(SUMMARY), None);
         assert!(info.ready);
         assert_eq!(info.device.unwrap().driver, "radv");
     }
@@ -229,15 +285,15 @@ GPU1:
     #[test]
     fn warns_without_a_usable_gpu() {
         let cpu_only = SUMMARY.split("GPU1:").nth(1).unwrap();
-        let info = assess(parse_summary(&format!("GPU0:{cpu_only}")));
+        let info = assess(parse_summary(&format!("GPU0:{cpu_only}")), None);
         assert!(!info.ready);
         assert!(info.problem.unwrap().contains("software rendering"));
 
-        assert!(assess(Vec::new()).problem.is_some());
-        assert!(assess(parse_summary("")).device.is_none());
+        assert!(assess(Vec::new(), None).problem.is_some());
+        assert!(assess(parse_summary(""), None).device.is_none());
 
         let old = SUMMARY.replace("1.4.305", "1.2.199");
-        let info = assess(parse_summary(&old));
+        let info = assess(parse_summary(&old), None);
         assert!(info.problem.unwrap().contains("Vulkan 1.2.199"));
     }
 }

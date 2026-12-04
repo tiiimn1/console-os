@@ -1,0 +1,49 @@
+.gpu-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.gpu-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1.5rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  transition:
+    transform var(--t-focus) var(--ease),
+    box-shadow var(--t-focus) var(--ease);
+}
+
+.gpu-option--focused {
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 0.18rem var(--accent),
+    0 0 2rem var(--accent-glow);
+}
+
+.gpu-option__name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+}
+
+.gpu-option__current {
+  padding: 0.1rem 0.55rem;
+  border-radius: 0.35rem;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.gpu-option__detail {
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+.gpu-options__error {
+  margin-top: 1rem;
+  color: var(--danger) !important;
+}

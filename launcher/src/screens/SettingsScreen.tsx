@@ -1,9 +1,11 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { playSound } from "../audio/sfx";
 import { getSystemInfo, getVulkanInfo, type Drive, type SystemInfo, type VulkanInfo } from "../backend/api";
 import { useActions } from "../input/InputProvider";
 import { HintBar } from "../ui/HintBar";
 import { Icon, type IconName } from "../ui/Icon";
+import { deviceKinds, describeDevice, GpuChooser } from "./GpuChooser";
 import { LogsExport } from "./LogsExport";
 import "./SettingsScreen.css";
 
@@ -20,6 +22,7 @@ const sections: Section[] = [
   { id: "network", title: "Network", icon: "network", text: "Wired and Wi-Fi setup will appear here." },
   { id: "controllers", title: "Controllers", icon: "controller", text: "Controller pairing will appear here. USB controllers work already." },
   { id: "system", title: "System info", icon: "info", text: "" },
+  { id: "graphics", title: "Graphics card", icon: "display", text: "" },
   { id: "logs", title: "Logs", icon: "export", text: "" },
 ];
 
@@ -39,12 +42,33 @@ function LogsPane({ drives }: { drives: Drive[] }) {
   );
 }
 
-const deviceKinds: Record<string, string> = {
-  discrete: "dedicated GPU",
-  integrated: "integrated GPU",
-  virtual: "virtual GPU",
-  cpu: "software, CPU",
-};
+function GraphicsPane({ vulkan }: { vulkan: VulkanInfo | null }) {
+  if (!vulkan) return <p>Checking the graphics cards ...</p>;
+  const chosen = vulkan.devices.find((device) => device.id === vulkan.selected);
+  return (
+    <>
+      <p>
+        The graphics card games run on. Automatic lets shadPS4 choose; it prefers a dedicated GPU. If a game fails
+        on one card, another may work. The launcher itself is not affected.
+      </p>
+      <dl className="facts">
+        <div>
+          <dt>Games run on</dt>
+          <dd>{chosen ? chosen.name : `Automatic${vulkan.device ? ` (${vulkan.device.name})` : ""}`}</dd>
+        </div>
+        {vulkan.devices.map((device) => (
+          <div key={device.id + device.name}>
+            <dt>{device.id}</dt>
+            <dd>
+              {device.name} ({describeDevice(device)})
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="settings__status">Press Select to choose.</p>
+    </>
+  );
+}
 
 function gpuRows(vulkan: VulkanInfo | null): [string, string][] {
   if (!vulkan) return [["GPU", "Checking ..."]];
@@ -92,12 +116,41 @@ function SystemInfoPane() {
   );
 }
 
-export function SettingsScreen({ drives, onClose }: { drives: Drive[]; onClose: () => void }) {
-  const [index, setIndex] = useState(0);
+/** Browser preview only: `?section=graphics` starts on that section. */
+function previewSection(): number {
+  if (isTauri()) return 0;
+  const id = new URLSearchParams(window.location.search).get("section");
+  return Math.max(0, sections.findIndex((section) => section.id === id));
+}
+
+interface Props {
+  drives: Drive[];
+  onClose: () => void;
+  /** The GPU for games changed, e.g. to update the home screen warning. */
+  onGpuChanged: () => void;
+}
+
+export function SettingsScreen({ drives, onClose, onGpuChanged }: Props) {
+  const [index, setIndex] = useState(previewSection);
   const [exporting, setExporting] = useState<Drive | null>(null);
+  const [vulkan, setVulkan] = useState<VulkanInfo | null>(null);
+  const [choosingGpu, setChoosingGpu] = useState(false);
   const indexRef = useRef(index);
 
+  const loadVulkan = () =>
+    getVulkanInfo().then(setVulkan, (reason) => console.warn("vulkan info unavailable", reason));
+  useEffect(() => {
+    void loadVulkan();
+  }, []);
+
   useActions(({ action }) => {
+    if (action === "confirm" && sections[indexRef.current].id === "graphics") {
+      if (vulkan) {
+        playSound("confirm");
+        setChoosingGpu(true);
+      }
+      return;
+    }
     if (action === "confirm") {
       if (sections[indexRef.current].id === "logs" && drives.length) {
         playSound("confirm");
@@ -135,16 +188,23 @@ export function SettingsScreen({ drives, onClose }: { drives: Drive[]; onClose: 
         <h2>{section.title}</h2>
         {section.id === "system" ? (
           <SystemInfoPane />
+        ) : section.id === "graphics" ? (
+          <GraphicsPane vulkan={vulkan} />
         ) : section.id === "logs" ? (
           <LogsPane drives={drives} />
         ) : (
           <p>{section.text}</p>
         )}
       </section>
-      {!exporting && (
+      {!exporting && !choosingGpu && (
         <HintBar
           hints={
-            section.id === "logs" && drives.length
+            section.id === "graphics"
+              ? [
+                  { key: "Enter", button: "south", label: "Choose" },
+                  { key: "Esc", button: "east", label: "Back" },
+                ]
+              : section.id === "logs" && drives.length
               ? [
                   { key: "Enter", button: "south", label: "Copy logs" },
                   { key: "Esc", button: "east", label: "Back" },
@@ -154,6 +214,18 @@ export function SettingsScreen({ drives, onClose }: { drives: Drive[]; onClose: 
         />
       )}
       {exporting && <LogsExport drive={exporting} onClose={() => setExporting(null)} />}
+      {choosingGpu && vulkan && (
+        <GpuChooser
+          vulkan={vulkan}
+          onClose={(changed) => {
+            setChoosingGpu(false);
+            if (changed) {
+              void loadVulkan();
+              onGpuChanged();
+            }
+          }}
+        />
+      )}
     </main>
   );
 }

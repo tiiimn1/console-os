@@ -6,6 +6,8 @@
 # opt/console-os/test-stub-title (see qemu-test-switches); on real hardware
 # it is never used.
 echo "test-emulator: started with: $*"
+# The smoke test checks that the GPU chosen in Settings reaches the game.
+echo "test-emulator: MESA_VK_DEVICE_SELECT=${MESA_VK_DEVICE_SELECT:-unset}"
 echo "test-emulator: running until stopped"
 trap 'echo "test-emulator: stopped by SIGTERM"; exit 0' TERM
 while :; do

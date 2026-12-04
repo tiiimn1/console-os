@@ -69,6 +69,13 @@ export function App() {
     ? `USB drive: ${importable === 1 ? "1 game" : `${importable} games`} to import. Open the Library.`
     : null;
 
+  const refreshGpuWarning = useCallback(() => {
+    getVulkanInfo().then(
+      (info) => setGpuWarning(info.problem),
+      (error) => console.warn("vulkan info unavailable", error),
+    );
+  }, []);
+
   const imported = useCallback(
     (gameId: string) => {
       setFocusRequest({ id: gameId });
@@ -101,11 +108,8 @@ export function App() {
       (info) => setStill(!info.gpuRendering),
       (error) => console.warn("system info unavailable", error),
     );
-    getVulkanInfo().then(
-      (info) => setGpuWarning(info.problem),
-      (error) => console.warn("vulkan info unavailable", error),
-    );
-  }, []);
+    refreshGpuWarning();
+  }, [refreshGpuWarning]);
 
   return (
     <>
@@ -120,7 +124,7 @@ export function App() {
         hint={usbHint}
         focusRequest={focusRequest}
       />
-      {open === "settings" && <SettingsScreen drives={drives} onClose={close} />}
+      {open === "settings" && <SettingsScreen drives={drives} onClose={close} onGpuChanged={refreshGpuWarning} />}
       {open === "library" && (
         <LibraryScreen games={games} drives={drives} onClose={close} onLaunch={launch} onImported={imported} />
       )}

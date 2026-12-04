@@ -11,8 +11,9 @@ With --games it first tests the game library (scripts/smoke_games.py): it
 plugs in a USB stick with two fake games, imports both from the Library,
 starts the first one with the real shadPS4 (which must fail and report it),
 then starts the second one, which runs a stand-in emulator (enabled for its
-title ID through QEMU's fw_cfg): the "Now playing" screen must show until
-holding the Home key ends it. Last, Settings > Logs copies the logs to the
+title ID through QEMU's fw_cfg), after choosing QEMU's GPU under Settings >
+Graphics card: the "Now playing" screen must show until holding the Home key
+ends it, and the stand-in must have received MESA_VK_DEVICE_SELECT. Last, Settings > Logs copies the logs to the
 stick; the folder is copied out of the stick image into --out afterwards.
 
 Usage:
@@ -275,6 +276,21 @@ def drive_games(qmp, out, mode, settle):
     press(qmp, "ret", settle)
     wait_for(ui_visible, "the launcher did not come back after the crash", settle * 6)
 
+    # Settings > Graphics card: choose the only device QEMU has (llvmpipe)
+    # instead of Automatic. The stand-in game below prints what it got.
+    print("choosing the GPU for games", flush=True)
+    for key in ["up", "right", "ret"] + ["down"] * 5:
+        press(qmp, key, settle)
+    shot("graphics-pane")
+    press(qmp, "ret", settle)
+    press(qmp, "down", settle)
+    shot("gpu-chooser")
+    press(qmp, "ret", settle)
+    shot("graphics-chosen")
+    # Back to the game row, on the first game.
+    for key in ["esc", "left", "down"]:
+        press(qmp, key, settle)
+
     # The stand-in: the playing screen must show until Home is held.
     print("starting Smoke Test Hold with the stand-in emulator", flush=True)
     press(qmp, "right", settle)
@@ -290,7 +306,7 @@ def drive_games(qmp, out, mode, settle):
 
     # Settings > Logs: copy the logs to the stick (checked after QEMU exits).
     print("copying the logs to the USB stick", flush=True)
-    for key in ["up", "right", "ret", "down", "down", "down", "down", "down"]:
+    for key in ["up", "right", "ret"] + ["down"] * 6:
         press(qmp, key, settle)
     shot("logs-pane")
     press(qmp, "ret", settle)
@@ -315,8 +331,33 @@ def collect_exported_logs(image, out, mode):
     shutil.rmtree(target, ignore_errors=True)
     os.makedirs(target)
     subprocess.run(["mcopy", "-i", image, "-s", "-n", f"::/{folders[-1]}", target], check=True)
-    print(f"exported logs: {target}/{folders[-1]}", flush=True)
-    return True
+    exported = os.path.join(target, folders[-1].rstrip("/"))
+    print(f"exported logs: {exported}", flush=True)
+    ok = True
+
+    def text(*parts):
+        try:
+            with open(os.path.join(exported, *parts), encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    # vulkaninfo must have listed the device (it failed under sudo before).
+    system = text("system.txt")
+    if "deviceName" not in system or "AppCreateXcbSurface" in system:
+        print("FAIL: system.txt has no vulkaninfo device list", flush=True)
+        ok = False
+    # The GPU chosen in Settings must have reached the stand-in game.
+    hold_dir = os.path.join(exported, "games", smoke_games.HOLD_TITLE_ID)
+    hold_logs = sorted(os.listdir(hold_dir)) if os.path.isdir(hold_dir) else []
+    hold_log = text("games", smoke_games.HOLD_TITLE_ID, hold_logs[-1]) if hold_logs else ""
+    selected = [line for line in hold_log.splitlines() if "test-emulator: MESA_VK_DEVICE_SELECT=" in line]
+    if not selected or not selected[-1].rstrip().endswith("!") or "unset" in selected[-1]:
+        print(f"FAIL: the chosen GPU did not reach the game: {selected}", flush=True)
+        ok = False
+    else:
+        print(f"game environment: {selected[-1].strip()}", flush=True)
+    return ok
 
 
 def drive_ui(qmp, qemu, out, mode, settle):

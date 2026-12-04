@@ -61,6 +61,12 @@ the user of the active local session, without sudo.
   This is the only time a USB drive is written to:
   `/usr/lib/console-os/export-logs` (run through sudo) switches that drive to
   read-write for the copy and back to read-only afterwards.
+- **Graphics card for games:** Settings > Graphics card lists the Vulkan
+  devices. "Automatic" lets shadPS4 choose (it prefers a dedicated GPU);
+  choosing a card starts games with `MESA_VK_DEVICE_SELECT=<vendor>:<device>!`,
+  so Mesa's device-select layer shows the game only that card (the launcher
+  is not affected). Useful when a game fails on one driver, e.g. NVK, and the
+  PC has a second GPU. Saved in `~/.config/console-os/settings.json`.
 - **Requirements:** games need a GPU with Vulkan 1.3. Settings > System info
   shows the GPU, driver and Vulkan version, and the home screen warns when
   there is no such GPU (also in QEMU and VMware, where only Mesa's CPU

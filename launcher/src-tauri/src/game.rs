@@ -27,7 +27,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::library;
+use crate::{library, settings, vulkan};
 
 const EMULATOR: &str = "shadps4";
 /// Hold the home button this long to end a game.
@@ -215,6 +215,24 @@ pub fn describe_status(status: ExitStatus) -> (bool, String) {
     (true, format!("signal {signal}{name}"))
 }
 
+/// The MESA_VK_DEVICE_SELECT value for the GPU chosen in Settings: the
+/// `vendor:device` IDs with `!`, which hides every other GPU from the game
+/// (Mesa's src/vulkan/device-select-layer). None for "Automatic", or when the
+/// chosen GPU is no longer in this PC.
+fn game_device_select() -> Option<String> {
+    let id = settings::load().game_gpu?;
+    if !settings::valid_gpu_id(&id) {
+        return None;
+    }
+    if let Some(devices) = vulkan::probed_devices() {
+        if !devices.iter().any(|device| device.id == id) {
+            eprintln!("game: the chosen GPU {id} is not present, using automatic selection");
+            return None;
+        }
+    }
+    Some(format!("{id}!"))
+}
+
 fn emulator_for(title_id: Option<&str>) -> PathBuf {
     if let (Some(id), Ok(stub_id)) = (title_id, fs::read_to_string(TEST_STUB_SWITCH)) {
         if !id.is_empty() && stub_id.trim() == id && Path::new(TEST_STUB).is_file() {
@@ -262,11 +280,20 @@ pub fn launch_game(app: AppHandle, id: String) -> Result<(), String> {
         folder.display(),
         data.join("shadPS4/log").display()
     );
+    let device_select = game_device_select();
+    if let Some(select) = &device_select {
+        let _ = writeln!(log, "console-launcher: MESA_VK_DEVICE_SELECT={select}\n");
+    }
     let stderr = log.try_clone().map_err(|e| e.to_string())?;
     // The emulator's working directory decides about its "portable" mode
     // (a `user` folder there); use one that never has it.
     let work_dir = data.join("console-os");
-    let child = Command::new(&emulator)
+    let mut command = Command::new(&emulator);
+    if let Some(select) = &device_select {
+        // Mesa's device-select layer: only this GPU is visible to the game.
+        command.env("MESA_VK_DEVICE_SELECT", select);
+    }
+    let child = command
         .args(args)
         .current_dir(&work_dir)
         // SDL3 picks X11 (Xwayland) on compositors without the Wayland fifo
