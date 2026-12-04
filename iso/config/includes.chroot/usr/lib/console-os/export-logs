@@ -52,7 +52,8 @@ journalctl -b --no-pager -o short-monotonic >"$out/journal.txt" 2>&1 || true
 	done
 	echo
 	echo "== vulkaninfo --summary"
-	vulkaninfo --summary 2>&1 || true
+	# Without a display it skips the window-system checks, which fail as root.
+	env -u DISPLAY -u WAYLAND_DISPLAY vulkaninfo --summary 2>&1 || true
 	echo
 	echo "== Free space and mounts"
 	df -h 2>&1 || true
