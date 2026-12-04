@@ -177,11 +177,11 @@ With `--games` (used by `scripts/test-local.sh` for the uefi mode) it first
 plugs in a generated USB stick with two fake games (`scripts/smoke_games.py`),
 imports both, starts one with the real shadPS4 (it must fail and the error
 must be shown) and one that must keep the "Now playing" screen up until Home
-is held. Last, it copies the logs to the stick through Settings > Logs and
-copies that folder out of the stick image into `smoke/exported-logs-uefi/`. That second
-one runs `/usr/lib/console-os/test-emulator` instead of shadPS4: the launcher
-does this only for the title ID that QEMU passes as
-`-fw_cfg name=opt/console-os/test-stub-title`, which no real PC has.
+is held. That second one runs `/usr/lib/console-os/test-emulator` instead of
+shadPS4: the launcher does this only for the title ID that QEMU passes as
+`-fw_cfg name=opt/console-os/test-stub-title`, which no real PC has. Last, it
+copies the logs to the stick through Settings > Logs, and afterwards copies
+that folder out of the stick image into `smoke/exported-logs-uefi/`.
 
 ```sh
 python3 scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke
