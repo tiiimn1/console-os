@@ -1,0 +1,69 @@
+#!/bin/sh
+# export-logs <drive>
+# Copy logs for bug reports onto the USB drive mounted at /media/usb/<drive>,
+# into a new folder console-os-logs-<UTC time>. Run by the launcher through
+# sudo (Settings > Logs). Prints the folder name on success.
+#
+# USB drives are mounted read-only (usb-automount). This switches the one
+# drive to read-write only while the folder is copied, then back.
+#
+# Collected: the launcher's per-game logs, shadPS4's own log, this boot's
+# system journal, and basic hardware facts (CPU, memory, GPU, Vulkan).
+set -eu
+
+die() {
+	echo "$*" >&2
+	exit 1
+}
+
+[ $# -eq 1 ] || die "usage: export-logs <drive>"
+name="$1"
+case "$name" in
+"" | .* | */*) die "invalid drive name: $name" ;;
+esac
+target="/media/usb/$name"
+[ "$(findmnt -nro TARGET --mountpoint "$target" 2>/dev/null)" = "$target" ] ||
+	die "no USB drive is mounted at $target"
+
+home=/home/player
+stamp="$(date -u +%Y%m%d-%H%M%S)"
+folder="console-os-logs-$stamp"
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
+out="$staging/$folder"
+mkdir -p "$out"
+
+# Everything is gathered before the drive is touched.
+[ -d "$home/.local/share/console-os/logs" ] && cp -r "$home/.local/share/console-os/logs" "$out/games"
+[ -d "$home/.local/share/shadPS4/log" ] && cp -r "$home/.local/share/shadPS4/log" "$out/shadPS4"
+journalctl -b --no-pager -o short-monotonic >"$out/journal.txt" 2>&1 || true
+{
+	echo "== console-os logs, $(date -u)"
+	grep PRETTY_NAME /etc/os-release || true
+	echo "kernel: $(uname -r)"
+	grep -m1 'model name' /proc/cpuinfo || true
+	grep -E '^(MemTotal|MemAvailable)' /proc/meminfo || true
+	echo
+	echo "== Display devices"
+	for card in /sys/class/drm/card[0-9]; do
+		[ -e "$card" ] || continue
+		echo "${card##*/}: $(basename "$(readlink -f "$card/device/driver")")" \
+			"vendor $(cat "$card/device/vendor" 2>/dev/null) device $(cat "$card/device/device" 2>/dev/null)"
+	done
+	echo
+	echo "== vulkaninfo --summary"
+	vulkaninfo --summary 2>&1 || true
+	echo
+	echo "== Free space and mounts"
+	df -h 2>&1 || true
+} >"$out/system.txt"
+
+mount -o remount,rw "$target" || die "the drive cannot be written to (is it write-protected?)"
+copied=0
+if cp -r --no-preserve=all "$out" "$target/"; then
+	copied=1
+fi
+sync
+mount -o remount,ro "$target" || echo "warning: could not switch $target back to read-only" >&2
+[ "$copied" -eq 1 ] || die "copying to the drive failed (is it full?)"
+echo "$folder"

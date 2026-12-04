@@ -2,6 +2,7 @@ mod game;
 mod import;
 mod input;
 mod library;
+mod logs;
 mod power;
 mod sfo;
 mod system;
@@ -28,6 +29,7 @@ pub fn run() {
             import::import_game,
             import::cancel_import,
             library::games,
+            logs::export_logs,
             power::power,
             system::system_info,
             system::status,

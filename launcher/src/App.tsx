@@ -120,7 +120,7 @@ export function App() {
         hint={usbHint}
         focusRequest={focusRequest}
       />
-      {open === "settings" && <SettingsScreen onClose={close} />}
+      {open === "settings" && <SettingsScreen drives={drives} onClose={close} />}
       {open === "library" && (
         <LibraryScreen games={games} drives={drives} onClose={close} onLaunch={launch} onImported={imported} />
       )}

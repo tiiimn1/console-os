@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { playSound } from "../audio/sfx";
-import { getSystemInfo, getVulkanInfo, type SystemInfo, type VulkanInfo } from "../backend/api";
+import { getSystemInfo, getVulkanInfo, type Drive, type SystemInfo, type VulkanInfo } from "../backend/api";
 import { useActions } from "../input/InputProvider";
 import { HintBar } from "../ui/HintBar";
 import { Icon, type IconName } from "../ui/Icon";
+import { LogsExport } from "./LogsExport";
 import "./SettingsScreen.css";
 
 interface Section {
@@ -19,7 +20,24 @@ const sections: Section[] = [
   { id: "network", title: "Network", icon: "network", text: "Wired and Wi-Fi setup will appear here." },
   { id: "controllers", title: "Controllers", icon: "controller", text: "Controller pairing will appear here. USB controllers work already." },
   { id: "system", title: "System info", icon: "info", text: "" },
+  { id: "logs", title: "Logs", icon: "export", text: "" },
 ];
+
+function LogsPane({ drives }: { drives: Drive[] }) {
+  return (
+    <>
+      <p>
+        Copy the logs of the last game runs, shadPS4's own log, the system log and hardware details to a USB drive,
+        for example to attach them to a bug report.
+      </p>
+      <p className="settings__status">
+        {drives.length
+          ? `Press Select to copy them to ${drives[0].label}.`
+          : "Plug in a USB drive to copy the logs to it."}
+      </p>
+    </>
+  );
+}
 
 const deviceKinds: Record<string, string> = {
   discrete: "dedicated GPU",
@@ -74,11 +92,19 @@ function SystemInfoPane() {
   );
 }
 
-export function SettingsScreen({ onClose }: { onClose: () => void }) {
+export function SettingsScreen({ drives, onClose }: { drives: Drive[]; onClose: () => void }) {
   const [index, setIndex] = useState(0);
+  const [exporting, setExporting] = useState<Drive | null>(null);
   const indexRef = useRef(index);
 
   useActions(({ action }) => {
+    if (action === "confirm") {
+      if (sections[indexRef.current].id === "logs" && drives.length) {
+        playSound("confirm");
+        setExporting(drives[0]);
+      }
+      return;
+    }
     if (action === "back" || action === "home" || action === "left") {
       playSound("back");
       onClose();
@@ -107,9 +133,27 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       </ul>
       <section className="settings__pane" key={section.id}>
         <h2>{section.title}</h2>
-        {section.id === "system" ? <SystemInfoPane /> : <p>{section.text}</p>}
+        {section.id === "system" ? (
+          <SystemInfoPane />
+        ) : section.id === "logs" ? (
+          <LogsPane drives={drives} />
+        ) : (
+          <p>{section.text}</p>
+        )}
       </section>
-      <HintBar hints={[{ key: "Esc", button: "east", label: "Back" }]} />
+      {!exporting && (
+        <HintBar
+          hints={
+            section.id === "logs" && drives.length
+              ? [
+                  { key: "Enter", button: "south", label: "Copy logs" },
+                  { key: "Esc", button: "east", label: "Back" },
+                ]
+              : [{ key: "Esc", button: "east", label: "Back" }]
+          }
+        />
+      )}
+      {exporting && <LogsExport drive={exporting} onClose={() => setExporting(null)} />}
     </main>
   );
 }

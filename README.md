@@ -55,6 +55,12 @@ the user of the active local session, without sudo.
   shadPS4 failed, it shows the reason and the last log lines. Logs of the
   last 5 runs per game: `~/.local/share/console-os/logs/<title ID>/`;
   shadPS4's own log and saves: `~/.local/share/shadPS4/`.
+- **Logs for bug reports:** Settings > Logs copies the game logs, shadPS4's
+  log, this boot's system journal and hardware details (GPU, driver, Vulkan)
+  to a plugged-in USB drive, into a new folder `console-os-logs-<UTC time>`.
+  This is the only time a USB drive is written to:
+  `/usr/lib/console-os/export-logs` (run through sudo) switches that drive to
+  read-write for the copy and back to read-only afterwards.
 - **Requirements:** games need a GPU with Vulkan 1.3. Settings > System info
   shows the GPU, driver and Vulkan version, and the home screen warns when
   there is no such GPU (also in QEMU and VMware, where only Mesa's CPU
@@ -171,7 +177,8 @@ With `--games` (used by `scripts/test-local.sh` for the uefi mode) it first
 plugs in a generated USB stick with two fake games (`scripts/smoke_games.py`),
 imports both, starts one with the real shadPS4 (it must fail and the error
 must be shown) and one that must keep the "Now playing" screen up until Home
-is held. That second
+is held. Last, it copies the logs to the stick through Settings > Logs and
+copies that folder out of the stick image into `smoke/exported-logs-uefi/`. That second
 one runs `/usr/lib/console-os/test-emulator` instead of shadPS4: the launcher
 does this only for the title ID that QEMU passes as
 `-fw_cfg name=opt/console-os/test-stub-title`, which no real PC has.

@@ -12,7 +12,8 @@ plugs in a USB stick with two fake games, imports both from the Library,
 starts the first one with the real shadPS4 (which must fail and report it),
 then starts the second one, which runs a stand-in emulator (enabled for its
 title ID through QEMU's fw_cfg): the "Now playing" screen must show until
-holding the Home key ends it.
+holding the Home key ends it. Last, Settings > Logs copies the logs to the
+stick; the folder is copied out of the stick image into --out afterwards.
 
 Usage:
   scripts/qemu_smoke.py --iso out/console-os-amd64.iso --mode uefi --out smoke/
@@ -286,7 +287,36 @@ def drive_games(qmp, out, mode, settle):
         if wait_for(ui_visible, "holding Home did not bring the launcher back", settle * 6):
             time.sleep(settle)
             shot("game-returned")
+
+    # Settings > Logs: copy the logs to the stick (checked after QEMU exits).
+    print("copying the logs to the USB stick", flush=True)
+    for key in ["up", "right", "ret", "down", "down", "down", "down", "down"]:
+        press(qmp, key, settle)
+    shot("logs-pane")
+    press(qmp, "ret", settle)
+    shot("logs-confirm")
+    press(qmp, "ret", settle * 4)
+    shot("logs-copied")
+    # Close the result, leave Settings, back to the first function and the
+    # game row, where drive_ui expects the focus.
+    for key in ["ret", "esc", "left", "down"]:
+        press(qmp, key, settle)
     return failures
+
+
+def collect_exported_logs(image, out, mode):
+    """Copy the logs folder the console wrote to the stick into out/."""
+    listing = subprocess.run(["mdir", "-i", image, "-b", "::/"], capture_output=True, text=True).stdout
+    folders = [line.strip().lstrip(":/") for line in listing.splitlines() if "console-os-logs-" in line]
+    if not folders:
+        print("FAIL: no console-os-logs-* folder on the USB stick", flush=True)
+        return False
+    target = os.path.join(out, f"exported-logs-{mode}")
+    shutil.rmtree(target, ignore_errors=True)
+    os.makedirs(target)
+    subprocess.run(["mcopy", "-i", image, "-s", "-n", f"::/{folders[-1]}", target], check=True)
+    print(f"exported logs: {target}/{folders[-1]}", flush=True)
+    return True
 
 
 def drive_ui(qmp, qemu, out, mode, settle):
@@ -342,6 +372,7 @@ def main():
     png_path = os.path.join(out, f"screenshot-{args.mode}.png")
     if os.path.exists(qmp_path):
         os.unlink(qmp_path)
+    failures = []
 
     cmd = qemu_command(args, qmp_path, serial_path, out)
     print("starting:", " ".join(cmd), flush=True)
@@ -383,6 +414,9 @@ def main():
             qemu.wait(timeout=30)
         except subprocess.TimeoutExpired:
             qemu.kill()
+        stick = os.path.join(out, "smoke-games.img")
+        if args.games and passed and not collect_exported_logs(stick, out, args.mode):
+            passed = False
         for leftover in (ppm_path, os.path.join(out, "games.ppm"), os.path.join(out, "smoke-games.img")):
             if os.path.exists(leftover):
                 os.unlink(leftover)

@@ -72,3 +72,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.settings__status {
+  margin-top: 1.5rem;
+  color: var(--text) !important;
+}

@@ -207,3 +207,10 @@ export async function launchGame(game: Game, onExit: (exit: GameExit) => void): 
     throw error;
   }
 }
+
+/** Copy logs for bug reports to a USB drive; returns the folder written there. */
+export async function exportLogs(drive: Drive): Promise<string> {
+  if (isTauri()) return invoke<string>("export_logs", { drive: drive.name });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  return "console-os-logs-20261204-120000";
+}
