@@ -124,8 +124,8 @@ README.md
   thread misses a signal from its audio thread after `sceAudioOutOpen(PadSpk)`),
   not state left by earlier runs (the post-exit check in `postrun.rs` proves
   that per run). Workaround: a USB stick with `console-os-shadps4-debug-log`
-  turns on shadPS4's debug log, whose timing avoids the race. Upstream issue
-  drafted, to be filed by the user.
+  turns on shadPS4's debug log, whose timing avoids the race. Upstream:
+  https://github.com/shadps4-emu/shadPS4/issues/5822.
 - Per-driver rendering glitches (RADV vs NVIDIA) are shadPS4 upstream issues;
   `runs.tsv` in the log export records GPU/driver per run for comparison.
 - The image has no sound server yet: games get `SDL_AUDIO_DRIVER=...,dummy`.
