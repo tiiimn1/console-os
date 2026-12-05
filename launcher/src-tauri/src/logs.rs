@@ -16,6 +16,35 @@ fn valid_drive(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// A drive asks for logs after every game run with this file in its top folder.
+const TRIGGER: &str = "console-os-collect-logs";
+const USB_ROOT: &str = "/media/usb";
+
+/// After a game run: copy the logs to every USB drive with the trigger file,
+/// so that they survive the next power-off (the live system keeps them in
+/// RAM). Quick mode: without NVIDIA's slow report. Blocks; run it on its own
+/// thread.
+pub fn copy_to_trigger_drives() {
+    let Ok(entries) = std::fs::read_dir(USB_ROOT) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !valid_drive(&name) || !entry.path().join(TRIGGER).is_file() {
+            continue;
+        }
+        match Command::new("sudo").args(["--non-interactive", HELPER, "--quick", &name]).output() {
+            Ok(output) if output.status.success() => eprintln!(
+                "logs: copied to {name}: {}",
+                String::from_utf8_lossy(&output.stdout).trim()
+            ),
+            Ok(output) => eprintln!(
+                "logs: copying to {name} failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            Err(error) => eprintln!("logs: cannot run {HELPER}: {error}"),
+        }
+    }
+}
+
 /// Returns the name of the folder written to the drive.
 #[tauri::command]
 pub async fn export_logs(drive: String) -> Result<String, String> {

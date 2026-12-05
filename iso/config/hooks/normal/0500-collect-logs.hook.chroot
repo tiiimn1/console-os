@@ -1,0 +1,5 @@
+#!/bin/sh
+# Copy logs to a USB drive with a trigger file after boot (for black screens),
+# see /usr/lib/console-os/collect-logs-on-boot.
+set -e
+systemctl enable console-os-collect-logs.timer

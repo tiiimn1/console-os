@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy the logs to USB drives that ask for it, after boot
+
+[Timer]
+# Twice: a black-screen boot may still be retrying the session at 90 s.
+OnBootSec=90s
+OnBootSec=4min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

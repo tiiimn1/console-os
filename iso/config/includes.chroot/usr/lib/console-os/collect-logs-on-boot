@@ -1,0 +1,24 @@
+#!/bin/sh
+# Copy the logs to every USB drive that has a file named
+# console-os-collect-logs in its top folder. Run as root by
+# console-os-collect-logs.timer, 90 s and 4 min after boot.
+#
+# This is for boots where the screen stays black, so Settings > Logs cannot
+# be reached: plug in a USB stick (FAT32, exFAT or NTFS) with that file,
+# boot, wait 5 minutes, power off. The folders console-os-logs-<UTC time>
+# on the stick hold the logs of that boot (see export-logs).
+set -u
+trigger=console-os-collect-logs
+
+found=0
+for dir in /media/usb/*; do
+	[ -f "$dir/$trigger" ] || continue
+	found=1
+	if folder="$(/usr/lib/console-os/export-logs "${dir##*/}" 2>&1)"; then
+		logger -t collect-logs-on-boot "copied the logs to ${dir##*/}: $folder"
+	else
+		logger -t collect-logs-on-boot "copying the logs to ${dir##*/} failed: $folder"
+	fi
+done
+[ "$found" = 1 ] || logger -t collect-logs-on-boot "no USB drive with $trigger"
+exit 0

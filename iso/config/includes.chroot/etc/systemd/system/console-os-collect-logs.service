@@ -1,0 +1,8 @@
+[Unit]
+Description=Copy the logs to USB drives that ask for it
+Documentation=file:///usr/lib/console-os/collect-logs-on-boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/console-os/collect-logs-on-boot
+TimeoutStartSec=600

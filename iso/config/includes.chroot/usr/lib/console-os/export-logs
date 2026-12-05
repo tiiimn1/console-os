@@ -1,14 +1,20 @@
 #!/bin/sh
-# export-logs <drive>
+# export-logs [--quick] <drive>
 # Copy logs for bug reports onto the USB drive mounted at /media/usb/<drive>,
 # into a new folder console-os-logs-<UTC time>. Run by the launcher through
-# sudo (Settings > Logs). Prints the folder name on success.
+# sudo (Settings > Logs, and after each game run to drives with the file
+# console-os-collect-logs). Prints the folder name on success.
+# --quick: without nvidia-bug-report (it takes up to minutes and loads the
+# CPU, which would distort the timing of the next game launch).
 #
 # USB drives are mounted read-only (usb-automount). This switches the one
 # drive to read-write only while the folder is copied, then back.
 #
 # Collected: the launcher's per-game logs, shadPS4's own log, this boot's
-# system journal, and basic hardware facts (CPU, memory, GPU, Vulkan).
+# system journal, basic hardware facts (CPU, memory, GPU, Vulkan) and the
+# graphics driver state (gpu-setup's choice, Secure Boot, loaded GPU modules,
+# NVIDIA driver details; NVIDIA's own nvidia-bug-report.log.gz when the NVIDIA
+# driver is loaded).
 set -eu
 
 die() {
@@ -16,7 +22,12 @@ die() {
 	exit 1
 }
 
-[ $# -eq 1 ] || die "usage: export-logs <drive>"
+quick=0
+if [ "${1:-}" = --quick ]; then
+	quick=1
+	shift
+fi
+[ $# -eq 1 ] || die "usage: export-logs [--quick] <drive>"
 name="$1"
 case "$name" in
 "" | .* | */*) die "invalid drive name: $name" ;;
@@ -24,6 +35,12 @@ esac
 target="/media/usb/$name"
 [ "$(findmnt -nro TARGET --mountpoint "$target" 2>/dev/null)" = "$target" ] ||
 	die "no USB drive is mounted at $target"
+
+# One export at a time (Settings > Logs and collect-logs-on-boot), so that
+# two runs never switch the same drive between read-only and read-write.
+mkdir -p /run/console-os
+exec 9>/run/console-os/export-logs.lock
+flock -w 300 9 || die "another log export is still running"
 
 home=/home/player
 stamp="$(date -u +%Y%m%d-%H%M%S)"
@@ -51,6 +68,42 @@ journalctl -b --no-pager -o short-monotonic >"$out/journal.txt" 2>&1 || true
 			"vendor $(cat "$card/device/vendor" 2>/dev/null) device $(cat "$card/device/device" 2>/dev/null)"
 	done
 	echo
+	echo "== Graphics driver (/run/console-os/graphics, written by gpu-setup at boot)"
+	cat /run/console-os/graphics 2>&1 || true
+	echo "kernel command line: $(cat /proc/cmdline)"
+	secure_boot=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+	if [ -r "$secure_boot" ]; then
+		echo "Secure Boot: $(od -An -tu1 -j4 -N1 "$secure_boot" | tr -d ' ' | sed 's/^1$/enabled/; s/^0$/disabled/')"
+	else
+		echo "Secure Boot: no UEFI variable (BIOS boot or not available)"
+	fi
+	echo "loaded GPU modules:"
+	grep -E '^(nvidia|nouveau|nova|amdgpu|radeon|i915|xe|simpledrm|bochs|virtio_gpu|vmwgfx) ' /proc/modules || echo "  none"
+	echo "PCI display devices:"
+	for dev in /sys/bus/pci/devices/*; do
+		case "$(cat "$dev/class" 2>/dev/null)" in
+		0x03*)
+			driver="$(readlink "$dev/driver" 2>/dev/null)" || driver=none
+			echo "  ${dev##*/} vendor $(cat "$dev/vendor") device $(cat "$dev/device") driver ${driver##*/} boot_vga $(cat "$dev/boot_vga" 2>/dev/null)"
+			;;
+		esac
+	done
+	echo "connectors:"
+	for status in /sys/class/drm/card*-*/status; do
+		[ -e "$status" ] || continue
+		dir="${status%/status}"
+		echo "  ${dir##*/}: $(cat "$status")"
+	done
+	echo "installed NVIDIA module: $(modinfo -F version nvidia 2>&1)"
+	if [ -r /proc/driver/nvidia/version ]; then
+		echo
+		echo "== /proc/driver/nvidia/version"
+		cat /proc/driver/nvidia/version
+		echo
+		echo "== nvidia-smi -q"
+		timeout 30 nvidia-smi -q 2>&1 || echo "nvidia-smi failed or timed out"
+	fi
+	echo
 	echo "== vulkaninfo --summary"
 	# Without a display it skips the window-system checks, which fail as root.
 	env -u DISPLAY -u WAYLAND_DISPLAY vulkaninfo --summary 2>&1 || true
@@ -58,6 +111,15 @@ journalctl -b --no-pager -o short-monotonic >"$out/journal.txt" 2>&1 || true
 	echo "== Free space and mounts"
 	df -h 2>&1 || true
 } >"$out/system.txt"
+
+# NVIDIA's own report (driver state, kernel messages, GSP logs), only when its
+# driver is loaded; it can take a while, so it is bounded.
+if [ "$quick" = 1 ]; then
+	echo "nvidia-bug-report skipped (--quick)" >>"$out/system.txt"
+elif [ -r /proc/driver/nvidia/version ] && command -v nvidia-bug-report.sh >/dev/null; then
+	(cd "$out" && timeout 180 nvidia-bug-report.sh --output-file "$out/nvidia-bug-report.log" >/dev/null 2>&1) ||
+		echo "nvidia-bug-report.sh failed or timed out" >>"$out/system.txt"
+fi
 
 mount -o remount,rw "$target" || die "the drive cannot be written to (is it write-protected?)"
 copied=0
