@@ -2,6 +2,7 @@
 Description=Smoke test switches passed by QEMU
 Documentation=file:/usr/lib/console-os/qemu-test-switches
 ConditionVirtualization=vm
+After=console-os-gpu.service
 Before=getty@tty1.service
 
 [Service]

@@ -1,0 +1,11 @@
+# Replaces NVIDIA's /usr/lib/udev/rules.d/60-nvidia.rules (same name, so this
+# file wins). Upstream also runs `nvidia-modprobe -u -c 0` for every NVIDIA
+# GPU, which loads the nvidia module before /usr/lib/console-os/gpu-setup has
+# chosen the driver, and even in Safe graphics mode. The UVM module it loads
+# is only needed for CUDA. The runtime power management rules are kept.
+
+# Enable runtime PM for GPUs on driver bind
+ACTION=="bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030000|0x030200", TEST=="power/control", ATTR{power/control}="auto"
+
+# Disable runtime PM for GPUs on driver unbind
+ACTION=="unbind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030000|0x030200", TEST=="power/control", ATTR{power/control}="on"

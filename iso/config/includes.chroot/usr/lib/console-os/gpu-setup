@@ -1,0 +1,248 @@
+#!/bin/sh
+# gpu-setup load
+#   Run once at boot as root (console-os-gpu.service), before the session
+#   starts. Chooses the kernel driver for NVIDIA GPUs:
+#   - no NVIDIA display device: does nothing. AMD and Intel GPUs keep the
+#     drivers udev loads for them (amdgpu, i915, xe) and Mesa.
+#   - NVIDIA GPU, normal boot: loads the proprietary driver (nvidia-drm with
+#     modeset=1, see /etc/modprobe.d/console-os-gpu.conf). If it does not
+#     load or does not take the GPU (e.g. Secure Boot rejects the module, it
+#     is not signed by a trusted key), falls back to nouveau.
+#   - NVIDIA GPU, boot entry "Safe graphics (open drivers)"
+#     (console-os.graphics=open on the kernel command line): loads nouveau.
+#   Neither nouveau nor nvidia is loaded automatically (blacklisted for udev
+#   in /etc/modprobe.d/console-os-gpu.conf, left out of the initramfs by
+#   /etc/initramfs-tools/hooks/console-os-gpu), so this is the only place
+#   that loads them.
+#   The result goes to /run/console-os/graphics, key=value lines:
+#     driver=nvidia|nouveau|open|none   open: no NVIDIA GPU, nothing done;
+#                                       none: no driver could be loaded
+#     version=<NVIDIA driver version>   only with driver=nvidia
+#     reason=no-nvidia-gpu|safe-mode|secure-boot|load-failed|no-device
+#     requested=auto|open               open: the Safe graphics entry
+#     nvidia_gpus=<PCI addresses>
+#     error=<last line of modprobe's error>
+#
+# gpu-setup display-device
+#   Run by console-session as the player. Prints the value for
+#   WLR_DRM_DEVICES: /dev/dri/cardN of the GPU a display is connected to
+#   first (wlroots renders on the first device), then the other GPUs, so that
+#   outputs on every GPU still work as without the variable. Prints nothing
+#   if no GPU reports a connected display (then wlroots picks as usual).
+#   Explains the choice on stderr.
+#   On a PC with an integrated GPU and a graphics card, card0 is often the
+#   one without a monitor; wlroots would then render on the wrong GPU.
+#
+# gpu-setup session-env
+#   Run by console-session. Prints NAME=value lines for the session's
+#   environment. Unless the NVIDIA driver is loaded (driver=nvidia), NVIDIA's
+#   EGL and Vulkan drivers are hidden, so that the compositor, the launcher
+#   and games only see Mesa. libglvnd asks NVIDIA's EGL library first, and
+#   without its kernel driver it fails (eglQueryDevicesEXT: EGL_BAD_ALLOC):
+#   on nouveau (Safe graphics, or the Secure Boot fallback) the screen stayed
+#   black.
+#
+# For tests (scripts/test-gpu-setup.sh): CONSOLE_OS_ROOT is prepended to
+# /sys, /proc and /run; CONSOLE_OS_MODPROBE replaces modprobe;
+# CONSOLE_OS_BIND_WAIT is how long to wait for the NVIDIA driver to take the
+# GPU (in 0.2 s steps, default 25).
+set -u
+
+root="${CONSOLE_OS_ROOT:-}"
+sys="$root/sys"
+modprobe="${CONSOLE_OS_MODPROBE:-modprobe}"
+bind_wait="${CONSOLE_OS_BIND_WAIT:-25}"
+state_dir="$root/run/console-os"
+secure_boot_var="$sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+log() {
+	echo "gpu-setup: $*" >&2
+}
+
+read_file() {
+	cat "$1" 2>/dev/null
+}
+
+# PCI addresses of NVIDIA display controllers (class 0x03xxxx: VGA or 3D).
+nvidia_gpus() {
+	for dev in "$sys"/bus/pci/devices/*; do
+		[ "$(read_file "$dev/vendor")" = 0x10de ] || continue
+		case "$(read_file "$dev/class")" in
+		0x03*) echo "${dev##*/}" ;;
+		esac
+	done
+}
+
+requested_mode() {
+	for word in $(read_file "$root/proc/cmdline"); do
+		[ "$word" = console-os.graphics=open ] && {
+			echo open
+			return
+		}
+	done
+	echo auto
+}
+
+secure_boot_enabled() {
+	[ -r "$secure_boot_var" ] || return 1
+	# 4 bytes of attributes, then the value: 1 = enabled.
+	[ "$(od -An -tu1 -j4 -N1 "$secure_boot_var" 2>/dev/null | tr -d ' ')" = 1 ]
+}
+
+driver_of() {
+	link="$(readlink "$sys/bus/pci/devices/$1/driver" 2>/dev/null)" || return 0
+	echo "${link##*/}"
+}
+
+# True when every NVIDIA GPU is bound to nvidia and has a DRM device.
+nvidia_bound() {
+	for gpu in $gpus; do
+		[ "$(driver_of "$gpu")" = nvidia ] || return 1
+		set -- "$sys/bus/pci/devices/$gpu/drm"/card*
+		[ -e "$1" ] || return 1
+	done
+}
+
+wait_for_nvidia() {
+	n=0
+	while ! nvidia_bound; do
+		[ "$n" -lt "$bind_wait" ] || return 1
+		sleep 0.2
+		n=$((n + 1))
+	done
+}
+
+load_nouveau() {
+	if output="$($modprobe nouveau 2>&1)"; then
+		driver=nouveau
+	else
+		driver=none
+		error="$(echo "$output" | tail -n1)"
+		log "nouveau did not load either: $error"
+	fi
+}
+
+write_state() {
+	mkdir -p "$state_dir"
+	cat >"$state_dir/graphics.tmp" <<EOF
+driver=$driver
+version=$version
+reason=$reason
+requested=$requested
+nvidia_gpus=$(echo $gpus)
+error=$error
+EOF
+	mv "$state_dir/graphics.tmp" "$state_dir/graphics"
+	log "driver=$driver${version:+ $version}${reason:+ (reason: $reason)}, requested=$requested, NVIDIA GPUs: ${gpus:-none}"
+}
+
+cmd_load() {
+	driver="" version="" reason="" error=""
+	requested="$(requested_mode)"
+	gpus="$(nvidia_gpus)"
+
+	if [ -z "$gpus" ]; then
+		driver=open reason=no-nvidia-gpu
+	elif [ "$requested" = open ]; then
+		reason=safe-mode
+		load_nouveau
+	elif output="$($modprobe nvidia-drm 2>&1)"; then
+		if wait_for_nvidia; then
+			driver=nvidia
+			version="$(read_file "$sys/module/nvidia/version")"
+		else
+			reason=no-device
+			error="the NVIDIA driver loaded but did not take the GPU"
+			log "$error, unloading it"
+			$modprobe -r nvidia-drm nvidia-modeset nvidia >/dev/null 2>&1 || true
+			load_nouveau
+		fi
+	else
+		error="$(echo "$output" | tail -n1)"
+		if secure_boot_enabled; then
+			reason=secure-boot
+		else
+			reason=load-failed
+		fi
+		log "the NVIDIA driver did not load: $error"
+		load_nouveau
+	fi
+	write_state
+}
+
+# connected_card <card directory>: true when one of its connectors reports a
+# connected display.
+connected_card() {
+	name="${1##*/}"
+	for status in "$sys/class/drm/$name"-*/status; do
+		[ "$(read_file "$status")" = connected ] && return 0
+	done
+	return 1
+}
+
+cmd_display_device() {
+	chosen="" chosen_why="" connected=0 gpus=""
+	for card in "$sys"/class/drm/card*; do
+		name="${card##*/}"
+		case "$name" in
+		*-*) continue ;; # a connector, e.g. card1-DP-1
+		esac
+		[ -e "$card" ] || continue
+		driver="$(basename "$(readlink "$card/device/driver" 2>/dev/null)" 2>/dev/null)"
+		if [ ! -e "$card/device/vendor" ]; then
+			# simpledrm/efifb style firmware framebuffers are not real GPUs.
+			log "$name ($driver): not a PCI GPU, skipped"
+			continue
+		fi
+		boot_vga="$(read_file "$card/device/boot_vga")"
+		gpus="$gpus $name"
+		if ! connected_card "$card"; then
+			log "$name ($driver): no display connected"
+			continue
+		fi
+		connected=$((connected + 1))
+		log "$name ($driver): display connected${boot_vga:+, boot_vga=$boot_vga}"
+		if [ -z "$chosen" ]; then
+			chosen="$name" chosen_why="$driver, first GPU with a connected display"
+		elif [ "$boot_vga" = 1 ]; then
+			chosen="$name" chosen_why="$driver, connected display and the firmware's boot GPU"
+		fi
+	done
+	if [ -z "$chosen" ]; then
+		log "no GPU reports a connected display; leaving the choice to the compositor"
+		return 0
+	fi
+	[ "$connected" -gt 1 ] || chosen_why="$chosen_why (the only one)"
+	devices="/dev/dri/$chosen"
+	for name in $gpus; do
+		[ "$name" = "$chosen" ] || devices="$devices:/dev/dri/$name"
+	done
+	log "display device: /dev/dri/$chosen ($chosen_why); WLR_DRM_DEVICES=$devices"
+	echo "$devices"
+}
+
+cmd_session_env() {
+	driver="$(sed -n 's/^driver=//p' "$state_dir/graphics" 2>/dev/null)"
+	if [ "$driver" = nvidia ]; then
+		log "NVIDIA driver loaded: NVIDIA's EGL and Vulkan drivers stay visible"
+		return 0
+	fi
+	mesa_egl=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+	if [ -e "$root$mesa_egl" ]; then
+		echo "__EGL_VENDOR_LIBRARY_FILENAMES=$mesa_egl"
+	else
+		log "$mesa_egl is missing; EGL vendors left as they are"
+	fi
+	echo "VK_LOADER_DRIVERS_DISABLE=nvidia_icd.json"
+	log "driver=${driver:-unknown}: hiding NVIDIA's EGL and Vulkan drivers (Mesa only)"
+}
+
+case "${1:-}" in
+load) cmd_load ;;
+display-device) cmd_display_device ;;
+session-env) cmd_session_env ;;
+*)
+	echo "usage: gpu-setup load|display-device|session-env" >&2
+	exit 2
+	;;
+esac

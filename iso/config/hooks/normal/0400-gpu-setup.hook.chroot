@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enable the boot-time GPU driver choice (/usr/lib/console-os/gpu-setup).
+set -e
+systemctl enable console-os-gpu.service

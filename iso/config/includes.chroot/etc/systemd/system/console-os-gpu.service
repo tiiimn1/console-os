@@ -1,0 +1,17 @@
+[Unit]
+Description=Choose the kernel driver for NVIDIA GPUs
+Documentation=file:///usr/lib/console-os/gpu-setup
+DefaultDependencies=no
+After=systemd-udevd.service systemd-modules-load.service
+Before=sysinit.target systemd-user-sessions.service getty@tty1.service
+ConditionPathExists=/usr/lib/console-os/gpu-setup
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/console-os/gpu-setup load
+# Never hold up the boot for long: the session also works without it.
+TimeoutStartSec=90
+
+[Install]
+WantedBy=sysinit.target

@@ -13,6 +13,29 @@ if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
 	export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
 export WLR_NO_HARDWARE_CURSORS=1
+
+# Render on the GPU the display is connected to. With an integrated GPU and a
+# graphics card, wlroots would otherwise take whichever came first, often the
+# one without a monitor. Drivers loaded by udev may still be starting.
+udevadm settle --timeout=10 >/dev/null 2>&1 || true
+# gpu-setup prints the device on stdout and explains the choice on stderr,
+# which goes to the journal.
+display_device="$({ /usr/lib/console-os/gpu-setup display-device 2>&1 1>&3 |
+	systemd-cat --identifier=console-session; } 3>&1)"
+if [ -n "$display_device" ]; then
+	export WLR_DRM_DEVICES="$display_device"
+fi
+
+# Which kernel driver gpu-setup chose at boot (see /usr/lib/console-os/gpu-setup).
+graphics_driver="$(sed -n 's/^driver=//p' /run/console-os/graphics 2>/dev/null)"
+# Without the NVIDIA kernel driver, NVIDIA's EGL and Vulkan drivers must be
+# hidden from the session (and the games it starts); gpu-setup explains.
+session_env="$({ /usr/lib/console-os/gpu-setup session-env 2>&1 1>&3 |
+	systemd-cat --identifier=console-session; } 3>&1)"
+for assignment in $session_env; do
+	export "$assignment"
+done
+
 # An invisible pointer: a console is driven by controller and keyboard.
 export XCURSOR_PATH=/usr/share/console-os/cursors
 export GDK_BACKEND=wayland
@@ -44,7 +67,16 @@ run_session() {
 		env CONSOLE_RENDERING="$mode" "$@" /usr/local/bin/console-launcher
 }
 
-for mode in gpu no-dmabuf software; do
+# WebKitGTK's DMA-BUF renderer is known to fail on the NVIDIA driver, and not
+# always by exiting (a frozen or black window is not caught by the retry
+# below), so it starts without it there.
+modes="gpu no-dmabuf software"
+if [ "$graphics_driver" = nvidia ]; then
+	modes="no-dmabuf software"
+	echo "NVIDIA driver: starting without WebKit's DMA-BUF renderer" | systemd-cat --identifier=console-session
+fi
+
+for mode in $modes; do
 	started=$(date +%s)
 	run_session "$mode"
 	status=$?
@@ -67,6 +99,10 @@ for card in /sys/class/drm/card[0-9]; do
 	echo "${card##*/}: $(basename "$(readlink -f "$card/device/driver")")"
 done
 echo "Kernel $(uname -r)"
+echo "Graphics: $(tr '\n' ' ' </run/console-os/graphics 2>/dev/null)${display_device:+ display=$display_device}"
+if [ "$graphics_driver" = nvidia ]; then
+	echo "If this keeps happening, restart and choose \"Safe graphics (open drivers)\" in the boot menu."
+fi
 echo
 echo "Retrying in 60 seconds."
 sleep 60

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Leave the NVIDIA kernel drivers (nouveau, nova, nvidia) and their firmware
+# out of the initramfs. udev in the initramfs would otherwise load nouveau
+# for an NVIDIA GPU before /usr/lib/console-os/gpu-setup can choose the
+# driver. The initramfs only needs to find the boot medium; a display driver
+# is not required there (the firmware's framebuffer shows the boot messages).
+# scripts/build-iso.sh checks the result.
+#
+# Hooks only queue modules (manual_add_modules); mkinitramfs copies the queue
+# after all hooks ran. Debian's own `kms` hook queues i915, radeon and
+# nouveau, so this hook first copies everything queued so far
+# (apply_add_modules) and then deletes what must not be there. It runs after
+# all hooks in /usr/share/initramfs-tools/hooks.
+set -e
+
+PREREQ=""
+prereqs() {
+	echo "$PREREQ"
+}
+case "${1:-}" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+: "${DESTDIR:?}" "${version:?}"
+apply_add_modules
+for dir in "$DESTDIR/usr/lib/modules/$version" "$DESTDIR/lib/modules/$version"; do
+	[ -d "$dir" ] && [ ! -L "$dir" ] || continue
+	find "$dir" -type f \( -name 'nouveau.ko*' -o -name 'nova_core.ko*' -o -name 'nova-core.ko*' \
+		-o -name 'nova_drm.ko*' -o -name 'nova-drm.ko*' -o -name 'nvidia*.ko*' \) -print -delete
+done
+for dir in "$DESTDIR/usr/lib/firmware/nvidia" "$DESTDIR/lib/firmware/nvidia"; do
+	[ -d "$dir" ] && [ ! -L "$dir" ] || continue
+	rm -rf "$dir"
+done

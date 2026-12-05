@@ -2,9 +2,23 @@
 # Turn on smoke test switches that QEMU passes through fw_cfg:
 #   -fw_cfg name=opt/console-os/test-stub-title,string=<TITLE ID>
 # makes the launcher run /usr/lib/console-os/test-emulator for that game.
+#   -fw_cfg name=opt/console-os/serial-report,string=1
+# writes the graphics driver choice, loaded NVIDIA kernel modules and the
+# kernel command line to the serial port (lines "console-os-smoke: ...").
 # Real hardware has no fw_cfg, so nothing happens there.
 modprobe -q qemu_fw_cfg 2>/dev/null || true
-src=/sys/firmware/qemu_fw_cfg/by_name/opt/console-os/test-stub-title/raw
+fw_cfg=/sys/firmware/qemu_fw_cfg/by_name/opt/console-os
+
+if [ -r "$fw_cfg/serial-report/raw" ] && [ -w /dev/ttyS0 ]; then
+	modules="$(awk '$1 ~ /^(nouveau|nova|nvidia)/ { print $1 }' /proc/modules | tr '\n' ' ')"
+	{
+		echo "console-os-smoke: graphics: $(tr '\n' ' ' </run/console-os/graphics 2>/dev/null)"
+		echo "console-os-smoke: gpu modules: ${modules:-none}"
+		echo "console-os-smoke: cmdline: $(cat /proc/cmdline)"
+	} >/dev/ttyS0
+fi
+
+src="$fw_cfg/test-stub-title/raw"
 [ -r "$src" ] || exit 0
 install -d -m 0755 /run/console-os
 head -c 32 "$src" | tr -cd 'A-Z0-9' >/run/console-os/test-stub-title
