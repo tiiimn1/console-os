@@ -24,4 +24,5 @@ lb config noauto \
 	--iso-publisher "console-os project" \
 	--iso-volume "CONSOLE_OS" \
 	--bootappend-live "boot=live quiet console=tty0 console=ttyS0,115200n8" \
+	--bootappend-live-failsafe none \
 	"${@}"

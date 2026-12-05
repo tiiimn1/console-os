@@ -1,0 +1,18 @@
+# Overrides live-build's syslinux_common/live.cfg.in: the "Safe graphics (open
+# drivers)" entry instead of live-build's fail-safe entry. "menu immediate":
+# the hotkey (L or S) boots the entry at once, as in GRUB.
+label live-@FLAVOUR@
+	menu label ^Live system (@FLAVOUR@)
+	menu default
+	menu immediate
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+# Keep the kernel parameters in step with grub-pc/grub.cfg (explained there).
+label live-@FLAVOUR@-safe-graphics
+	menu label ^Safe graphics (open drivers)
+	menu immediate
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ console-os.graphics=open module_blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm,nvidia_peermem
