@@ -90,15 +90,45 @@ README.md
   if the screenshot shows the launcher.
 
 ## Milestones (finish and verify one before starting the next)
-1. Minimal ISO: boots in QEMU (UEFI + BIOS), autologin, `cage` shows a
+1. [done] Minimal ISO: boots in QEMU (UEFI + BIOS), autologin, `cage` shows a
    placeholder fullscreen page. Local QEMU screenshot working.
-2. Launcher UI: animated original background, home row with tiles,
+2. [done] Launcher UI: animated original background, home row with tiles,
    settings screen, power menu, full controller + keyboard navigation.
-3. shadPS4 integration: library scan, launch game fullscreen, return to the
-   launcher when the game exits, a controller combo to force-quit a game.
+3. [done] shadPS4 integration: library scan, launch game fullscreen, return to
+   the launcher when the game exits, a controller combo to force-quit a game.
+3.5. [done] Proprietary NVIDIA driver (Blackwell, open kernel modules) with a
+   "Safe graphics (open drivers)" boot entry; verified on real hardware.
 4. Hardware: Vulkan drivers, firmware packages for common Wi-Fi chips,
    PipeWire audio output selection, Bluetooth controller pairing screen.
 5. Install-to-disk flow with a clear "this erases the drive" confirmation.
+
+## Decisions and gotchas
+- NVIDIA driver: pinned 595.112.13 from NVIDIA's Debian 13 repo, .debs pinned
+  by SHA256 in `scripts/lib/common.sh` (helper: `scripts/nvidia-pins.py`); no
+  NVIDIA apt source in the image. DKMS builds the module in the chroot
+  (`0300-nvidia.hook.chroot`); only compilers/headers are purged afterwards
+  (never dkms or the driver package: their prerm deletes the module). The
+  module is unsigned: with Secure Boot on, `gpu-setup` falls back to nouveau.
+- `gpu-setup load` (boot) is the only place that loads nvidia or nouveau; both
+  are blacklisted for udev and kept out of the initramfs (own initramfs hook
+  after Debian's `kms` hook; `build-iso.sh` verifies with lsinitramfs).
+- Without driver=nvidia, NVIDIA's EGL/Vulkan ICDs must be hidden
+  (`gpu-setup session-env`), else cage fails in NVIDIA's EGL (black screen).
+- Hybrid GPUs: `gpu-setup display-device` sets WLR_DRM_DEVICES with the GPU
+  that has a connected display first (not card0) and logs why.
+- WebKitGTK on NVIDIA: the launcher starts without the DMA-BUF renderer.
+- No Vulkan GPU (QEMU, VMware): only Mesa's CPU driver (llvmpipe/lavapipe);
+  the launcher warns that games will not run. NVK on Blackwell fails games
+  with ErrorOutOfDeviceMemory: Safe graphics is a desktop fallback only.
+- Slow game launches were a race inside shadPS4 0.21.0 on Linux (game main
+  thread misses a signal from its audio thread after `sceAudioOutOpen(PadSpk)`),
+  not state left by earlier runs (the post-exit check in `postrun.rs` proves
+  that per run). Workaround: a USB stick with `console-os-shadps4-debug-log`
+  turns on shadPS4's debug log, whose timing avoids the race. Upstream issue
+  drafted, to be filed by the user.
+- Per-driver rendering glitches (RADV vs NVIDIA) are shadPS4 upstream issues;
+  `runs.tsv` in the log export records GPU/driver per run for comparison.
+- The image has no sound server yet: games get `SDL_AUDIO_DRIVER=...,dummy`.
 
 ## Working style
 - Small commits with clear messages. Push after each working step.
