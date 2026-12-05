@@ -110,6 +110,11 @@ def build_image(path):
     with tempfile.TemporaryDirectory() as tree:
         build_tree(tree)
         subprocess.run(["mcopy", "-i", path, "-s", os.path.join(tree, "Games"), "::/"], check=True)
+        # Asks the console to copy its logs here after boot
+        # (/usr/lib/console-os/collect-logs-on-boot).
+        trigger = os.path.join(tree, "console-os-collect-logs")
+        open(trigger, "w").close()
+        subprocess.run(["mcopy", "-i", path, trigger, "::/"], check=True)
     listing = subprocess.run(["mdir", "-i", path, "-/", "::/Games"], check=True,
                              capture_output=True, text=True).stdout
     for name in ("eboot.bin", "param.sfo", "icon0.png", "pic1.png"):

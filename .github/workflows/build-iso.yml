@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test the GPU driver choice (gpu-setup)
+        run: scripts/test-gpu-setup.sh
+
       - name: Build ISO in a Debian trixie container
         run: |
           docker run --rm --privileged \
@@ -45,7 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [bios, uefi, uefi-secureboot]
+        # Same names as scripts/test-local.sh: *-safe-graphics boots the
+        # "Safe graphics (open drivers)" menu entry.
+        mode: [bios, uefi, uefi-secureboot, bios-safe-graphics, uefi-safe-graphics]
     steps:
       - uses: actions/checkout@v4
 
@@ -77,12 +82,16 @@ jobs:
         run: sha256sum -c console-os-amd64.iso.sha256
 
       - name: Boot ISO and wait for the UI
+        env:
+          MODE: ${{ matrix.mode }}
         run: |
+          extra=()
+          [ "${MODE%-safe-graphics}" = "$MODE" ] || extra+=(--boot-entry safe-graphics)
           python3 scripts/qemu_smoke.py \
             --iso out/console-os-amd64.iso \
-            --mode "${{ matrix.mode }}" \
+            --mode "${MODE%-safe-graphics}" \
             --out smoke \
-            --timeout 2400
+            --timeout 2400 "${extra[@]}"
 
       - name: Upload screenshot and serial log
         if: always()

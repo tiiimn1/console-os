@@ -3,10 +3,14 @@
 # scripts/qemu_smoke.py as the CI smoke test.
 #
 # Usage: scripts/test-local.sh [--iso PATH] [MODE...]
-#   MODE: bios, uefi, uefi-secureboot (default: all three, like CI)
+#   MODE: bios, uefi, uefi-secureboot, bios-safe-graphics,
+#         uefi-safe-graphics (default: all five)
 #
 # The uefi mode also tests the game library: USB import, a failing game
-# (real shadPS4) and force quit (qemu_smoke.py --games).
+# (real shadPS4) and force quit (qemu_smoke.py --games). The *-safe-graphics
+# modes boot the "Safe graphics (open drivers)" menu entry.
+#
+# First runs scripts/test-gpu-setup.sh (the GPU driver choice, no QEMU).
 #
 # Uses KVM when /dev/kvm exists, otherwise slow TCG emulation.
 # Screenshots and serial logs are written to smoke/.
@@ -18,7 +22,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/local-checks.sh
 . "$repo_root/scripts/lib/local-checks.sh"
 
-usage="usage: scripts/test-local.sh [--iso PATH] [bios|uefi|uefi-secureboot ...]"
+usage="usage: scripts/test-local.sh [--iso PATH] [bios|uefi|uefi-secureboot|bios-safe-graphics|uefi-safe-graphics ...]"
 iso="$repo_root/out/console-os-amd64.iso"
 modes=()
 while [ $# -gt 0 ]; do
@@ -28,7 +32,7 @@ while [ $# -gt 0 ]; do
 		iso="$2"
 		shift
 		;;
-	bios | uefi | uefi-secureboot) modes+=("$1") ;;
+	bios | uefi | uefi-secureboot | bios-safe-graphics | uefi-safe-graphics) modes+=("$1") ;;
 	-h | --help)
 		echo "$usage"
 		exit 0
@@ -37,7 +41,9 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-[ ${#modes[@]} -gt 0 ] || modes=(bios uefi uefi-secureboot)
+[ ${#modes[@]} -gt 0 ] || modes=(bios uefi uefi-secureboot bios-safe-graphics uefi-safe-graphics)
+
+"$repo_root/scripts/test-gpu-setup.sh"
 
 check_wsl2
 check_repo_location "$repo_root"
@@ -72,17 +78,19 @@ for mode in "${modes[@]}"; do
 	# WSL2 (Hyper-V). Plain emulation works, as in CI; it only takes longer.
 	accel=auto
 	mode_timeout=$timeout
+	firmware="${mode%-safe-graphics}"
+	extra=()
+	[ "$firmware" = "$mode" ] || extra+=(--boot-entry safe-graphics)
 	if [ "$mode" = uefi-secureboot ]; then
 		accel=tcg
 		mode_timeout=2400
 	fi
 	echo
 	echo "=== $mode ==="
-	extra=()
 	[ "$mode" != uefi ] || extra+=(--games)
 	rm -f "$out"/*-"$mode".png "$out/serial-$mode.log"
 	python3 "$repo_root/scripts/qemu_smoke.py" \
-		--iso "$iso" --mode "$mode" --out "$out" \
+		--iso "$iso" --mode "$firmware" --out "$out" \
 		--accel "$accel" --timeout "$mode_timeout" --interval 5 "${extra[@]}" ||
 		failed+=("$mode")
 done
