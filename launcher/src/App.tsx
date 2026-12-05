@@ -12,6 +12,7 @@ import {
   type Game,
 } from "./backend/api";
 import { useActions } from "./input/InputProvider";
+import { suppressUntilReleased } from "./input/keyboard";
 import { FUNCTIONS, type HomeFunction } from "./screens/homeModel";
 import { HomeScreen } from "./screens/HomeScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
@@ -90,6 +91,8 @@ export function App() {
     launchGame(game, (exit) => {
       setPlaying(null);
       refreshGames();
+      // Ended by holding Home: the key may still be down.
+      if (exit.forced) suppressUntilReleased("home");
       if (exit.crashed) setGameExit(exit);
     }).catch((error) => {
       setPlaying(null);

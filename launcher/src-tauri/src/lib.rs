@@ -1,8 +1,10 @@
 mod game;
+mod graphics;
 mod import;
 mod input;
 mod library;
 mod logs;
+mod postrun;
 mod power;
 mod settings;
 mod sfo;
