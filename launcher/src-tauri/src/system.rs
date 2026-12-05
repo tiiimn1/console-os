@@ -17,6 +17,10 @@ pub struct SystemInfo {
     cpu: String,
     memory: String,
     gpu_rendering: bool,
+    /// Kernel driver choice for NVIDIA GPUs (see graphics.rs).
+    graphics_driver: String,
+    kernel_gpu_drivers: String,
+    display_gpu: String,
 }
 
 #[derive(Serialize)]
@@ -70,6 +74,7 @@ fn network_up() -> bool {
 #[tauri::command]
 pub fn system_info() -> SystemInfo {
     let unknown = || "unknown".to_string();
+    let graphics = crate::graphics::info();
     SystemInfo {
         version: env!("CARGO_PKG_VERSION"),
         os: field(&read("/etc/os-release"), "PRETTY_NAME", '=').unwrap_or_else(unknown),
@@ -78,6 +83,9 @@ pub fn system_info() -> SystemInfo {
         cpu: field(&read("/proc/cpuinfo"), "model name", ':').unwrap_or_else(unknown),
         memory: memory(&read("/proc/meminfo")).unwrap_or_else(unknown),
         gpu_rendering: has_render_node() && !software_fallback(),
+        graphics_driver: graphics.driver,
+        kernel_gpu_drivers: graphics.kernel_drivers,
+        display_gpu: graphics.display_gpu,
     }
 }
 

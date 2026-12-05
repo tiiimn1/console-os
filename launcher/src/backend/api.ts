@@ -25,6 +25,12 @@ export interface SystemInfo {
   cpu: string;
   memory: string;
   gpuRendering: boolean;
+  /** NVIDIA driver choice made at boot, e.g. "NVIDIA 595.112.13 (proprietary)". */
+  graphicsDriver: string;
+  /** Kernel drivers of all GPUs, e.g. "amdgpu, nvidia". */
+  kernelGpuDrivers: string;
+  /** The GPU the display runs on, e.g. "card1 (nvidia)". */
+  displayGpu: string;
 }
 
 export interface Status {
@@ -74,6 +80,9 @@ export async function getSystemInfo(): Promise<SystemInfo> {
     cpu: `${navigator.hardwareConcurrency} threads`,
     memory: "-",
     gpuRendering: true,
+    graphicsDriver: "Open drivers (Mesa)",
+    kernelGpuDrivers: "-",
+    displayGpu: "-",
   };
 }
 

@@ -102,6 +102,9 @@ function SystemInfoPane() {
     ["Processor", info.cpu],
     ["Memory", info.memory],
     ["Launcher rendering", info.gpuRendering ? "GPU" : "Software"],
+    ["Graphics driver", info.graphicsDriver],
+    ["Kernel GPU drivers", info.kernelGpuDrivers],
+    ["Display GPU", info.displayGpu],
     ...gpuRows(vulkan),
   ];
   return (
