@@ -76,21 +76,31 @@ mkdir -p "$work"
 exec 9>"$work/.lock"
 flock -n 9 || die "another build is already using $work"
 
-# install_shadps4 <directory>
-# Download the pinned shadPS4 release (cached between builds), check its
-# SHA256 and unpack the AppImage inside it into <directory>. Unpacking at
-# build time means the image needs no FUSE to run it.
-install_shadps4() {
-	local dest="$1" downloads="$work/downloads" zip tmp appimage offset
-	zip="$downloads/shadps4-linux-sdl-$SHADPS4_VERSION.zip"
-	mkdir -p "$downloads"
-	if ! echo "$SHADPS4_SHA256  $zip" | sha256sum --quiet --status -c - 2>/dev/null; then
-		echo "Downloading shadPS4 $SHADPS4_VERSION ..."
-		curl -fsSL --retry 3 -o "$zip.part" "$SHADPS4_URL"
-		echo "$SHADPS4_SHA256  $zip.part" | sha256sum --quiet -c - ||
-			die "shadPS4 download does not match the pinned SHA256 ($SHADPS4_URL)"
-		mv "$zip.part" "$zip"
+# fetch_pinned <url> <sha256>
+# Download <url> into $work/downloads (cached between builds) unless the
+# cached copy matches <sha256>, refuse it if it does not match, and print its
+# path.
+fetch_pinned() {
+	local url="$1" sha256="$2" file
+	file="$work/downloads/${url##*/}"
+	mkdir -p "$work/downloads"
+	if ! echo "$sha256  $file" | sha256sum --quiet --status -c - 2>/dev/null; then
+		echo "Downloading ${url##*/} ..." >&2
+		curl -fsSL --retry 3 -o "$file.part" "$url"
+		echo "$sha256  $file.part" | sha256sum --quiet -c - >&2 ||
+			die "download does not match the pinned SHA256: $url"
+		mv "$file.part" "$file"
 	fi
+	echo "$file"
+}
+
+# install_shadps4 <directory>
+# Download the pinned shadPS4 release, check its SHA256 and unpack the
+# AppImage inside it into <directory>. Unpacking at build time means the image
+# needs no FUSE to run it.
+install_shadps4() {
+	local dest="$1" zip tmp appimage offset
+	zip="$(fetch_pinned "$SHADPS4_URL" "$SHADPS4_SHA256")"
 	tmp="$(mktemp -d)"
 	python3 -I -m zipfile -e "$zip" "$tmp"
 	appimage="$tmp/Shadps4-sdl.AppImage"
@@ -108,6 +118,22 @@ install_shadps4() {
 	chmod -R u+rwX,go=rX "$dest"
 	[ -x "$dest/AppRun" ] && [ -x "$dest/usr/bin/shadps4" ] ||
 		die "unexpected layout of the shadPS4 AppImage"
+}
+
+# stage_nvidia <directory>
+# Download the pinned NVIDIA driver packages into <directory> of the chroot
+# (config/includes.chroot/...). The chroot hook 0300-nvidia installs them,
+# builds the kernel module and deletes the directory again.
+stage_nvidia() {
+	local dest="$1" pin file sha256 cached
+	mkdir -p "$dest"
+	for pin in "${NVIDIA_DEBS[@]}"; do
+		file="${pin% *}"
+		sha256="${pin#* }"
+		cached="$(fetch_pinned "$NVIDIA_REPO/$file" "$sha256")"
+		cp "$cached" "$dest/$file"
+	done
+	echo "$NVIDIA_VERSION" >"$dest/VERSION"
 }
 
 # Fresh copy of the live-build configuration. Everything copied into the image
@@ -141,9 +167,12 @@ keep their own licenses; see /opt/shadps4/usr/share/doc and THIRD_PARTY.md
 of console-os.
 EOF
 
+stage_nvidia "$work/config/includes.chroot/var/cache/console-os-nvidia"
+
 chmod 0755 "$work"/auto/* "$work"/config/hooks/normal/*.hook.chroot \
 	"$work"/config/includes.chroot/usr/local/bin/* \
-	"$work"/config/includes.chroot/usr/lib/console-os/*
+	"$work"/config/includes.chroot/usr/lib/console-os/* \
+	"$work"/config/includes.chroot/etc/initramfs-tools/hooks/*
 
 cd "$work"
 # A plain `lb clean` removes the previous chroot and image but keeps cache/.
@@ -158,6 +187,62 @@ lb build
 
 iso="$(find . -maxdepth 1 -name '*.iso' | head -n1)"
 [ -n "$iso" ] || die "lb build finished without producing an ISO"
+
+# verify_graphics
+# Check the finished image (the chroot it was made from, and the initramfs
+# that boots it) for what gpu-setup relies on:
+# - the NVIDIA module is there, for the image's kernel, in the pinned version;
+#   nouveau is there too (Safe graphics);
+# - the initramfs contains neither nouveau nor nvidia, nor NVIDIA firmware,
+#   loads no GPU module unconditionally (conf/modules), and carries the
+#   blacklist, so nothing can load nouveau before gpu-setup runs;
+# - the compilers are gone again.
+verify_graphics() {
+	local chroot="$work/chroot" initrd kver list tmp found
+	set -- "$work"/binary/live/initrd.img-*
+	[ $# -eq 1 ] && [ -f "$1" ] || die "expected one initrd in binary/live, found: $*"
+	initrd="$1"
+	kver="${initrd##*/initrd.img-}"
+	echo "Checking graphics drivers and initramfs for kernel $kver ..."
+
+	# Tools in the chroot need /dev (only in this private mount namespace).
+	mount --bind /dev "$chroot/dev"
+	tmp="$(chroot "$chroot" mktemp -d)"
+	cp "$initrd" "$chroot$tmp/initrd.img"
+
+	found="$(chroot "$chroot" modinfo -k "$kver" -F version nvidia)" ||
+		die "the image has no nvidia module for $kver"
+	[ "$found" = "$NVIDIA_VERSION" ] || die "nvidia module is $found, expected $NVIDIA_VERSION"
+	chroot "$chroot" modinfo -k "$kver" -n nouveau >/dev/null ||
+		die "the image has no nouveau module (needed for Safe graphics)"
+	for tool in gcc g++ cc; do
+		[ -z "$(chroot "$chroot" sh -c "command -v $tool")" ] ||
+			die "$tool is still installed in the image"
+	done
+
+	list="$(chroot "$chroot" lsinitramfs "$tmp/initrd.img")" || die "lsinitramfs failed"
+	found="$(echo "$list" | grep -E '(^|/)(nouveau|nova[-_][a-z]+|nvidia[^/]*)\.ko|/firmware/nvidia(/|$)' || true)"
+	[ -z "$found" ] || die "the initramfs contains NVIDIA drivers or firmware:
+$found"
+	chroot "$chroot" unmkinitramfs "$tmp/initrd.img" "$tmp/x" || die "unmkinitramfs failed"
+	found="$(find "$chroot$tmp/x" -path '*/etc/modprobe.d/console-os-gpu.conf')"
+	[ -n "$found" ] && grep -qx 'blacklist nouveau' $found ||
+		die "the initramfs lacks /etc/modprobe.d/console-os-gpu.conf with 'blacklist nouveau'"
+	# conf/modules: modules the initramfs loads unconditionally.
+	found="$(find "$chroot$tmp/x" -path '*/conf/modules' -exec grep -hE '^(nouveau|nova|nvidia)' {} + || true)"
+	[ -z "$found" ] || die "the initramfs force-loads: $found"
+
+	echo "Graphics check passed: nvidia $NVIDIA_VERSION for $kver; initramfs without nouveau/nvidia, with the blacklist."
+	echo "Space used by the NVIDIA driver in the image:"
+	chroot "$chroot" du -sh "/usr/src/nvidia-$NVIDIA_VERSION" /var/lib/dkms \
+		"/usr/lib/modules/$kver/updates" /usr/lib/firmware/nvidia/"$NVIDIA_VERSION" || true
+	chroot "$chroot" sh -c 'du -ch /usr/lib/x86_64-linux-gnu/libnvidia-* /usr/lib/x86_64-linux-gnu/lib*_nvidia.so.* | tail -n1' || true
+	echo "initramfs: $(du -h "$initrd" | cut -f1)"
+
+	rm -rf "${chroot:?}$tmp"
+	umount "$chroot/dev"
+}
+verify_graphics
 
 mkdir -p "$repo_root/out"
 mv "$iso" "$repo_root/out/console-os-amd64.iso"

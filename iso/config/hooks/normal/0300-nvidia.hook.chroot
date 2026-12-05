@@ -1,0 +1,145 @@
+#!/bin/sh
+# Install the pinned NVIDIA driver and build its kernel module for the image's
+# kernel, so that nothing is compiled on the user's PC.
+#
+# scripts/build-iso.sh stages the .debs (checked against the SHA256 pins in
+# scripts/lib/common.sh) in /var/cache/console-os-nvidia; this hook deletes
+# that directory when it is done.
+#
+# Steps:
+# 1. Install console-os-nvidia-prebuilt, a local stand-in package that
+#    provides "g++". nvidia-kernel-open-dkms depends on g++; the stand-in lets
+#    the compilers go again in step 5 while the DKMS packages stay installed.
+#    Removing (or purging) dkms or nvidia-kernel-open-dkms is not an option:
+#    their maintainer scripts run `dkms remove`, which deletes the built
+#    modules.
+# 2. Install the driver packages and Debian's dkms. No module is built yet:
+#    there are no kernel headers.
+# 3. Install the build tools: headers of the image's kernel, g++, pahole
+#    (pahole adds the BTF type information the kernel build expects).
+# 4. Build and install the module with DKMS for that kernel, check it.
+# 5. Purge exactly the packages step 3 added, check the module again.
+#
+# The consequence of step 5: the module cannot be rebuilt inside the image.
+# The live system never gets a different kernel, so it never needs to.
+#
+# nvidia-smi comes from nvidia-driver-cuda, whose other dependencies are the
+# CUDA libraries; only the binary and its copyright file are unpacked.
+#
+# Which driver is loaded at boot is decided by /usr/lib/console-os/gpu-setup.
+set -eu
+
+staged=/var/cache/console-os-nvidia
+export DEBIAN_FRONTEND=noninteractive
+
+die() {
+	echo "0300-nvidia: ERROR: $*" >&2
+	exit 1
+}
+
+[ -f "$staged/VERSION" ] || die "no staged NVIDIA packages in $staged"
+version="$(cat "$staged/VERSION")"
+
+set -- /lib/modules/*
+[ $# -eq 1 ] && [ -d "$1" ] || die "expected exactly one kernel in /lib/modules, found: $*"
+kver="${1##*/}"
+echo "0300-nvidia: NVIDIA $version for kernel $kver"
+
+installed_packages() {
+	dpkg-query -W -f '${db:Status-Status} ${Package}\n' | awk '$1 == "installed" { print $2 }' | sort
+}
+
+# check_modules
+# The modules exist for the image's kernel and are the pinned version.
+check_modules() {
+	for module in nvidia nvidia-modeset nvidia-drm; do
+		found="$(modinfo -k "$kver" -F version "$module" 2>/dev/null)" ||
+			die "modinfo -k $kver $module: module not found"
+		[ "$found" = "$version" ] || die "$module for $kver is version '$found', expected $version"
+		echo "0300-nvidia: $(modinfo -k "$kver" -n "$module") ($found)"
+	done
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# 1. Stand-in for g++.
+mkdir -p "$work/stub/DEBIAN"
+cat >"$work/stub/DEBIAN/control" <<EOF
+Package: console-os-nvidia-prebuilt
+Version: $version
+Architecture: all
+Maintainer: console-os project <console-os@localhost>
+Provides: g++
+Section: kernel
+Priority: optional
+Description: NVIDIA kernel module prebuilt during the console-os image build
+ The NVIDIA kernel module of this system was built by DKMS for its kernel
+ while the image was built. The compilers were removed afterwards; this
+ package stands in for g++ so that nvidia-kernel-open-dkms, and with it the
+ built module, stays installed. The module cannot be rebuilt here.
+EOF
+dpkg-deb --root-owner-group --build "$work/stub" "$work/console-os-nvidia-prebuilt.deb"
+dpkg -i "$work/console-os-nvidia-prebuilt.deb"
+
+# 2. Driver packages (local files: apt takes exactly these versions).
+set --
+for deb in "$staged"/*.deb; do
+	case "${deb##*/}" in
+	nvidia-driver-cuda_*) ;;
+	*) set -- "$@" "$deb" ;;
+	esac
+done
+apt-get install -y --no-install-recommends dkms "$@"
+
+# 3. Build tools, remembered for step 5.
+installed_packages >"$work/before"
+if ! apt-get install -y --no-install-recommends "linux-headers-$kver" g++ pahole; then
+	# dkms's header_postinst.d hook builds the module while the headers are
+	# installed; a failed build fails the installation.
+	cat "/var/lib/dkms/nvidia/$version/build/make.log" >&2 || true
+	die "installing the build tools failed"
+fi
+installed_packages >"$work/after"
+comm -13 "$work/before" "$work/after" >"$work/build-tools"
+echo "0300-nvidia: build tools: $(tr '\n' ' ' <"$work/build-tools")"
+
+# 4. Build. Installing the headers may already have built it (dkms's
+# header_postinst.d hook); then this is only the check.
+if ! dkms status -m nvidia -v "$version" -k "$kver" | grep -q ': installed'; then
+	if ! dkms install -m nvidia -v "$version" -k "$kver"; then
+		cat "/var/lib/dkms/nvidia/$version/build/make.log" >&2 || true
+		die "dkms could not build nvidia $version for $kver"
+	fi
+fi
+dkms status
+check_modules
+
+# 5. Remove the build tools, and nothing else.
+# shellcheck disable=SC2046 # one package name per line
+apt-get -s purge $(cat "$work/build-tools") | awk '/^Purg / { print $2 }' | sort >"$work/planned"
+extra="$(comm -23 "$work/planned" "$work/build-tools")"
+[ -z "$extra" ] || die "removing the build tools would also remove: $extra"
+# shellcheck disable=SC2046
+apt-get purge -y $(cat "$work/build-tools")
+check_modules
+
+# DKMS signs the modules with a key it generates. Secure Boot does not trust
+# that key, and a private key must never ship in a public image.
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub
+if grep -rlsI 'PRIVATE KEY' /var/lib/dkms /etc/dkms; then
+	die "a private key is left in the image (see above)"
+fi
+
+# nvidia-smi only.
+dpkg-deb -x "$staged"/nvidia-driver-cuda_*.deb "$work/cuda"
+install -m 0755 "$work/cuda/usr/bin/nvidia-smi" /usr/bin/nvidia-smi
+install -D -m 0644 "$work/cuda/usr/share/doc/nvidia-driver-cuda/copyright" \
+	/usr/share/doc/nvidia-smi-console-os/copyright
+cat >/usr/share/doc/nvidia-smi-console-os/README <<EOF
+/usr/bin/nvidia-smi is unpacked from NVIDIA's package
+nvidia-driver-cuda_$version-1_amd64.deb (Debian 13 repository), without the
+CUDA libraries that package depends on. See THIRD_PARTY.md of console-os.
+EOF
+
+rm -rf "$staged"
